@@ -4,7 +4,7 @@ const TAU=Math.PI*2,art={};
 const fighterVisuals={moses:mosesVisuals,jesus:jesusVisuals,mary:maryVisuals,abraham:abrahamVisuals,joseph:josephVisuals,pilate:pilateVisuals,satan:satanVisuals,michael:michaelVisuals,esther:estherVisuals,dreamer:dreamerVisuals,peter:peterVisuals,elijah:elijahVisuals,noah:noahVisuals,samson:samsonVisuals,goliath:goliathVisuals,david:davidVisuals};
 function loadImage(k){if(!art[k]){let a=art[k]=new Image();a.src='art/'+k+'.webp'}return art[k]}
 function img(k,...args){let a=loadImage(k);if(a.tagName==='CANVAS'||a.complete&&a.naturalWidth)ct.drawImage(a,...args)}
-function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>a.background)].forEach(loadImage)}
+function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>a.background),...redSeaVisuals.assets].forEach(loadImage)}
 function textAt(s,x,y,n=20,c='#ffffff',font='700 '+n+'px Jost',align='center'){
  ct.textAlign=align;ct.textBaseline='middle';ct.font=font;ct.fillStyle=c;ct.fillText(s,x,y)
 }
@@ -42,7 +42,8 @@ function prop(k,x,y,w,h,d=1,angle=0){
  img('prop',...rect,-w/2,-h/2,w,h);ct.restore()
 }
 const platY=[127,365,605,849,1080,1340];
-function stagePaint(g){
+function stagePaint(g,zoom){
+ if(g.stage===0)return redSeaVisuals.backdrop(g,zoom);
  const arena=arenas[g.stage],ambient=arena.ambience;
  let t=prefs.motion?g.t:0; 
  let gap=8+Math.cos(t*.004)*5;
@@ -117,10 +118,6 @@ function paintGround(g){
  if(shift){
   const time=g.t-shift.at,duration=shift.duration??120;
   const passed=time>=0,warning=time>=-shift.warning&&time<0;
-  if(shift.effect==='flood'&&(passed||warning)){
-   const reach=passed?clamp(time/duration,0,1)*850:140;
-   box(-230,610,reach+230,425,'#135171a8');line(-230,610,reach,610,'#a0e2efaa',3);
-  }
   if(shift.effect==='guard'&&passed){
    glow(1045,352,95,'#ffbe75',.47);line(1015,392,1071,307,'#ffdb9f',3);
   }
@@ -147,7 +144,9 @@ function paintGround(g){
   box(421,151,795,143,'#34374444');
   if(g.weather.active)poly([895,138,919,138,901,178,927,178,879,236,892,192,876,192],'#eada9da8');
  }
- for(let i=0;i<g.plats.length;i++){
+ // Arena terrain precedes fighter-built platforms in the simulation and room snapshots.
+ const first=g.stage===0?redSeaVisuals.ground(g):0;
+ for(let i=first;i<g.plats.length;i++){
  const p=g.plats[i];
  if(p.visual&&fighterVisuals[p.visual.split('-')[0]]?.platform?.(g,p))continue;
  if(p.ttl<30&&p.ttl%6>3)continue;
@@ -421,7 +420,7 @@ function paintImpact(g,zoom){
 }
 function draw(g){
  const zoom=matchZoom(g);
- stagePaint(g);
+ stagePaint(g,zoom);
  ct.save();if(prefs.shake&&prefs.motion&&g.shake>.7&&!g.impact)ct.translate(rand(-1,1)*g.shake,rand(-1,1)*g.shake);
  ct.translate(720,405);ct.scale(zoom,zoom);ct.translate(-720,-405);
  paintGround(g);
