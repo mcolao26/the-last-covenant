@@ -1,6 +1,7 @@
 'use strict';
 const canvas=document.querySelector('#field'),ct=canvas.getContext('2d',{alpha:false});
 const TAU=Math.PI*2,art={};
+const fighterVisuals={moses:mosesVisuals};
 function loadImage(k){if(!art[k]){let a=art[k]=new Image();a.src='art/'+k+'.webp'}return art[k]}
 function img(k,...args){let a=loadImage(k);if(a.tagName==='CANVAS'||a.complete&&a.naturalWidth)ct.drawImage(a,...args)}
 function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>a.background)].forEach(loadImage)}
@@ -78,6 +79,7 @@ function stagePaint(g){
  }
 }
 function shotPaint(o){
+ if(o.visual&&fighterVisuals[o.visual.split('-')[0]]?.projectile?.(o))return;
  const {x,y,size:r,col:c,kind:k}=o,d=Math.sign(o.vx)||1;
  if(o.ult||k==='star'||k==='fire')glow(x,y,r*1.65,c);
  if(typeof k==='number'){let ratio=k===14?2:k===4?.51:k===13?1.27:k===6?.62:.94;
@@ -121,11 +123,13 @@ function renderFighter(g,f){
  if(!alive(f))return;
  let {x,y,size:h,face:d}=f,c=color(f),t=g.t+f.i*11;
  let airborne=f.ground<0,moving=Math.abs(f.vx)>2.9;
+ const visual=fighterVisuals[f.r.visualStyle];
  let a=f.attack;let pose=f.stun?2:f.pose||f.hold||a&&a.age>=a.start-1||f.dash?1:airborne?2:moving?3:0;
  let yoff=!prefs.motion?0:pose===3?-Math.abs(Math.sin(t*.31))*8:pose===0?1.65*Math.cos(t*.07):0;
  if(!airborne){
  ct.save();ct.translate(x,y);ct.scale(1,.19);circle(0,0,h*.44,'#061020aa',c,2.3);ct.restore()
  }
+ visual?.ground?.(g,f);
  if(f.meter>=100||f.ultTime||f.boost||f.burn)glow(x,y-h*.49,h*.83,f.burn?'#ff5229':'#ffad2f',.77);
  if(f.ultTime&&[0,3,14,15].includes(f.id)){
  for(let j=0;j<10;j++)star(x+Math.sin(j*4+t*.07)*98,y-42+Math.cos(j*4+t*.07)*88,8,f.r.col)
@@ -143,6 +147,7 @@ function renderFighter(g,f){
  sprite(f.id,pose,0,h*.47,h,d,f.skin)
  }
  ct.restore();
+ visual?.fighter?.(g,f);
  if(f.guard||f.reflect||f.barrier){
  const radius=h*.68*(f.guard?.72+.28*f.shield/100:1);
  circle(x,y-h*.48,radius,c+'2b',f.parry||f.reflect?'#fffabc':c,4);circle(x,y-h*.48,radius-5,null,'#fff7d399',1.7)
@@ -179,6 +184,7 @@ function paintNames(){
  }
 }
 function vfx(o){
+ if(typeof o.kind==='string'&&fighterVisuals[o.kind.split('-')[0]]?.effect?.(o))return;
  const {kind:k,x,y,col:c,size:r,age:t,life:n,d,extra}=o,p=t/n,q=1-p;
  ct.save();ct.translate(x,y);ct.globalAlpha=Math.min(1,q*2);
  if(k==='slash'){
@@ -247,8 +253,8 @@ function hud(g){
 }
 function splash(g){
  if(g.cin){
- let f=g.cin.f,c=f.r.col,p=(56-g.cin.t)/56;
- box(0,0,1440,810,'#01051077');ct.save();ct.translate(720,394);
+ let f=g.cin.f,c=f.r.col,duration=f.r.ultimate.cinematicFrames,p=clamp((duration-g.cin.t)/duration,0,1);
+ box(0,0,1440,810,'#01051077');fighterVisuals[f.r.visualStyle]?.cinematic?.(g,f,p);ct.save();ct.translate(720,394);
  ct.scale(1,prefs.motion?Math.min(1,p*9,(1-p)*9):1);ct.rotate(-.035);
  box(-800,-117,1600,234,'#06111bfd');box(-800,-119,1600,3,c);box(-800,116,1600,3,c);
  glow(-404,0,319,c,.6);

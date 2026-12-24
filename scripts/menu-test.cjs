@@ -4,14 +4,37 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 function runMenus(root){
  const dir=path.join(root,'game'),html=fs.readFileSync(path.join(dir,'index.html'),'utf8');
  const elements=new Map(),events=[];
+ // Canvas stub exercises real render functions without browser or image assets.
+ const gradient=()=>({addColorStop(){}}),noop=()=>{};
+ const canvasContext=new Proxy({globalAlpha:1,createRadialGradient:gradient,createLinearGradient:gradient,measureText(s){return {width:String(s).length*10}}},{get(target,key){return key in target?target[key]:noop}});
  function el(q){
-  if(!elements.has(q))elements.set(q,{innerHTML:'',textContent:'',hidden:true,style:{},classList:{toggle(){},add(){},contains(){return false}},querySelector:el,querySelectorAll(){return []},contains(){return true},getContext(){return {}},focus(){},offsetWidth:1});
+  if(!elements.has(q))elements.set(q,{innerHTML:'',textContent:'',hidden:true,style:{},classList:{toggle(){},add(){},contains(){return false}},querySelector:el,querySelectorAll(){return []},contains(){return true},getContext(){return canvasContext},focus(){},offsetWidth:1});
   return elements.get(q)
  }
  const document={querySelector:el,querySelectorAll(){return []},body:el('body'),addEventListener(k,fn){events.push([k,fn])}};
  const ctx=vm.createContext({console,assert,document,window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},structuredClone,URLSearchParams,location:{search:''},navigator:{},setTimeout(){return 1},clearTimeout(){},requestAnimationFrame(){},Image:class{tagName='IMG'},Audio:class{paused=true;ended=false;play(){return Promise.resolve()}pause(){this.paused=true}}});
  for(const m of html.matchAll(/<script defer src="([^"]+)"><\/script>/g))vm.runInContext(fs.readFileSync(path.join(dir,m[1]),'utf8'),ctx,{filename:m[1]});
  return vm.runInContext(`
+ // Check the new visual paths and their host-to-guest snapshots before stubbing match drawing.
+ {
+  const mk=()=>{const g=makeMatch(0,1,[1,7],[0,0],{...baseRules,hazards:0});g.intro=0;return g};
+  let g=mk(),f=g.p[0];
+  special(g,f,0,0);draw(g);assert(f.cast);
+  Net.self='a';Net.room={lineup:[{id:'a',name:'Moses',skin:0},{id:'b',name:'Guest',skin:0}]};
+  const roundtrip=g=>unpack(JSON.parse(JSON.stringify(pack(g))));
+  let guest=roundtrip(g);assert.equal(guest.p[0].cast.duration,6);draw(guest);
+  g.events[0].fn();assert.equal(g.shots[0].visual,'moses-serpent');guest=roundtrip(g);
+  assert.equal(guest.shots[0].visual,'moses-serpent');draw(guest);
+  g=mk();f=g.p[0];special(g,f,1,0);g.events.forEach(e=>e.fn());draw(roundtrip(g));
+  g=mk();f=g.p[0];special(g,f,0,-1);draw(roundtrip(g));
+  g=mk();f=g.p[0];special(g,f,0,1);g.shots[0].life=30;terrain(g);draw(roundtrip(g));
+  g=mk();f=g.p[0];for(let j=0;j<3;j++){attack(g,f,'light',0,0);f.attack.age=4;guest=roundtrip(g);assert.equal(guest.p[0].attack.type,'light');assert.equal(guest.p[0].step,j);draw(guest)}
+  for(const type of ['heavy','grab']){attack(g,f,type,0,0,56);f.attack.age=10;draw(roundtrip(g))}
+  g=mk();f=g.p[0];ultimate(g,f);g.cin.t=45;guest=roundtrip(g);assert.equal(guest.cin.t,45);draw(guest);
+  g.cin=null;unleash(g,f);draw(roundtrip(g));g.events[0].fn();draw(roundtrip(g));
+  Net.room=null;Net.self=null;
+  console.log('Moses render hooks and online visual snapshot round-trip passed.');
+ }
  draw=()=>{};
  const samples=[];
  const snap=(label,expected)=>{

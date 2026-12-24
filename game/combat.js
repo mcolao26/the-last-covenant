@@ -10,6 +10,7 @@ function fighter(id,i,lv,team,g,boss=-1) {
  return f
 }
 function place(g,f,x,first=false){
+ if(f.cast)f.cast=null;
  const {floorY,edge,endX}=stageBounds(g);
  if(first)x=clamp(x,edge,endX);
  Object.assign(f,{x,y:first?floorY:208,vx:0,vy:0,face:x<720?1:-1,stun:0,ifr:first?0:112,blink:0,cool:0,shield:100,guard:0,drop:0,wall:0,ledge:0,recover:false,jumps:0,walk:false,attack:null,grabbed:null,hold:0,boost:0,parry:0,reflect:0,dodge:0,ultTime:0,burn:0,barrier:0,last:null,lastHit:0,ground:first?0:-1,airDodge:false,flying:0,prev:{},counter:0,charge:0,specialName:'',badge:0,water:0})
@@ -67,6 +68,7 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal'){
  charge(g,f,damage*.30);if(f.r.traits.barrierEveryHits&&++f.hitCount%f.r.traits.barrierEveryHits===0)f.barrier=1}
  const strength=(3.7+power*.32+(b.dmg**1.1)*(.038+power*.0016))*g.rules.launch*force*(1.21-b.r.stats[2]*.036)*(b.ground>=0?(b.r.traits.groundedKnockback??1):1);
  if(b.boss<0&&!(b.r.traits.armorDamageThreshold&&b.hold&&power<b.r.traits.armorDamageThreshold)){
+ if(b.cast)b.cast=null;
  b.vx=(dir||1)*strength*(up>.94?.34:1);b.vy=-strength*up;
  b.stun=Math.round(clamp(strength*1.53+power*.44,9,57));b.ground=-1;b.ledge=0;b.hold=0;b.attack=null;b.cool=0;b.guard=0;
  if(b.vy>0)b.drop=7
@@ -122,29 +124,39 @@ function special(g,f,x,y){
  if(m===2&&f.recover)return;
  if(f.ifr>28)f.ifr=0;
  if(x)f.face=x;
- const d=f.face,a=f.x,b=f.y-55,move=f.r.specials[specialKeys[m]];
- f.cool=move.cooldown;f.pose=17;f.specialName=move.name;f.badge=40;
+ const d=f.face,move=f.r.specials[specialKeys[m]];
+ f.cool=move.cooldown;f.pose=move.poseFrames??17;f.specialName=move.name;f.badge=40;
 
- // Fighter scripts use named arguments; these helpers keep the simulation shared.
- const projectile=({kind,speed,damage,size=31,verticalSpeed=0,lifetime=68,options={}})=>
-  shoot(g,f,kind,a+d*40,b,speed*d,verticalSpeed,damage,size,lifetime,options);
- const burst=({radius,damage,force=1})=>blast(g,f,a,b,radius,damage,force);
- const spawnProjectile=({kind,x,y,vx,vy,damage,size,lifetime,options={}})=>
-  shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,options);
- const areaAttack=({x,y,radius,damage,force=1,lift=.7,kind='spell'})=>
-  blast(g,f,x,y,radius,damage,force,lift,kind);
- sound(m===2?'jump':'shot');
-
- if(m===2){
-  const r=f.r.recovery;
-  f.recover=true;f.ground=-1;f.vy=(-r.baseLift-f.r.stats[4]*r.liftPerRating)*Math.sqrt(g.rules.gravity);
-  f.vx=x*r.horizontalSpeed;f.coyote=0;
- }
- move.execute?.({g,f,x,y,d,a,b,projectile,burst,spawnProjectile,areaAttack,fx,after,alive,rand,platform});
- if(m===2){
-  burst({radius:f.r.recovery.burstRadius,damage:f.r.recovery.burstDamage});
-  fx(g,a,b,'rise',f.r.col,90,25);
- }
+ const execute=()=>{
+  // Use the release position for delayed casts; normal moves still execute immediately.
+  const a=f.x,b=f.y-55;
+  const projectile=({kind,speed,damage,size=31,verticalSpeed=0,lifetime=68,options={}})=>
+   shoot(g,f,kind,a+d*40,b,speed*d,verticalSpeed,damage,size,lifetime,options);
+  const burst=({radius,damage,force=1})=>blast(g,f,a,b,radius,damage,force);
+  const spawnProjectile=({kind,x,y,vx,vy,damage,size,lifetime,options={}})=>
+   shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,options);
+  const areaAttack=({x,y,radius,damage,force=1,lift=.7,kind='spell'})=>
+   blast(g,f,x,y,radius,damage,force,lift,kind);
+  sound(m===2?'jump':'shot');
+  if(m===2){
+   const r=f.r.recovery;
+   f.recover=true;f.ground=-1;f.vy=(-r.baseLift-f.r.stats[4]*r.liftPerRating)*Math.sqrt(g.rules.gravity);
+   f.vx=x*r.horizontalSpeed;f.coyote=0;
+  }
+  move.execute?.({g,f,x,y,d,a,b,projectile,burst,spawnProjectile,areaAttack,fx,after,alive,rand,platform});
+  if(m===2){
+   burst({radius:f.r.recovery.burstRadius,damage:f.r.recovery.burstDamage});
+   fx(g,a,b,'rise',f.r.col,90,25);
+  }
+ };
+ if(move.startup>0){
+  const cast=f.cast={name:move.name,start:g.t,duration:move.startup};
+  after(g,move.startup,()=>{
+   if(f.cast!==cast)return;
+   f.cast=null;
+   if(alive(f)&&!f.stun&&!f.dodge&&!f.ultTime)execute();
+  });
+ }else execute();
 }
 function ultimate(g,f){
  const u=f.r.ultimate;
@@ -154,8 +166,8 @@ function ultimate(g,f){
 function unleash(g,f){
  const {edge,endX}=stageBounds(g);
  const d=f.face,x=f.x,y=f.y-f.size*.5,c=f.r.col;
- const ultimateProjectile=({kind,x,y,vx,vy,size,damage=33,lifetime=95,force=1.37})=>
-  shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,{ult:true,pierce:true,force});
+ const ultimateProjectile=({kind,x,y,vx,vy,size,damage=33,lifetime=95,force=1.37,visual})=>
+  shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,{ult:true,pierce:true,force,...(visual?{visual}:{})});
  const ultimateBurst=({x,y,radius,damage=35,force=1.33,lift=.83})=>{
   blast(g,f,x,y,radius,damage,force,lift,'ult');g.shake=14;g.flash=8;sound('blast')
  };
@@ -167,13 +179,23 @@ function unleash(g,f){
 }
 function shots(g){
  const {floorY}=stageBounds(g);
+ const blockers=g.shots.filter(o=>o.life>0&&o.wall&&o.blockRadius);
+ // Test the projectile's swept path before fighter contact. This makes a wall work
+ // regardless of shot creation order and prevents a fast shot tunneling through it.
+ const intersects=(wall,x0,y0,x1,y1)=>{
+  const dx=x1-x0,dy=(y1-y0)*.8,px=wall.x-x0,py=(wall.y-y0)*.8;
+  const t=clamp((px*dx+py*dy)/(dx*dx+dy*dy||1),0,1);
+  return Math.hypot(px-t*dx,py-t*dy)<wall.blockRadius;
+ };
  for(const o of g.shots){
   if(o.life<=0)continue;
+  const oldX=o.x,oldY=o.y;
   o.age++;o.life--;
   o.vy+=o.gravity||0;o.x+=o.vx;o.y+=o.vy;
   if(o.trap&&o.age>37)o.vx=0;
   if(o.bounce&&o.y>floorY-18){o.vy=-Math.max(5,Math.abs(o.vy));o.y=floorY-21}
-  if(o.wall)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
+  if(!o.ult&&!o.wall&&blockers.some(w=>w.life>0&&w.f!==o.f&&intersects(w,oldX,oldY,o.x,o.y))){o.life=0;continue}
+  if(o.wall&&!o.blockRadius)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
   for(const b of o.f?enemies(g,o.f):g.p.filter(alive)){
    if(o.hit.has(b)||b.ifr||b.dodge||Math.abs(o.x-b.x)>o.size+b.size*.19||Math.abs(o.y-b.y+b.size*.48)>o.size+b.size*.4)continue;
    if(!o.ult&&(b.reflect>0||b.parry>0)&&o.vx){o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');if(b.r.traits.counter)b.boost=b.r.traits.counter.boostFrames;break}
@@ -359,6 +381,7 @@ function world(g){
  g.loot.push(...drops)
 }
 function knockout(g,f){
+ if(f.cast)f.cast=null;
  let a=f.lastHit>0?f.last:null;
  f.falls++;if(a&&a.team!==f.team){a.kos++;a.score+=1;charge(g,a,8);if(f.ultHit===a&&++a.ultKOs>=3)a.triple=true}else f.score--;
  sound('ko');g.shake=13;g.flash=9;

@@ -34,21 +34,67 @@ for(const [i,r] of roster.entries()){
  assert.equal(r.ult,r.ultimate.name);
 }
 {
- const g=test(1),f=g.p[0];
- special(g,f,0,0);
- assert.equal(g.shots[0].power,15);
- assert.equal(g.shots[0].vx,12);
- assert.equal(g.shots[0].life,24);
- assert.equal(f.cool,f.r.specials.neutral.cooldown);
- const move=f.r.specials.neutral, original=move.execute;
+ const mk=()=>{const g=makeMatch(0,1,[1,7],[0,0],{...baseRules,hazards:0});g.intro=0;return g};
+ const tick=g=>step(g,[{},{}]);
+ let g=mk(),f=g.p[0],b=g.p[1];
+ assert.deepEqual(f.r.stats,[7,4,6,10,6,6]);assert.equal(f.r.traits.groundedKnockback,.86);
+ // Serpent Staff: six simulation ticks of interruptible startup, then a 360-unit projectile.
+ special(g,f,0,0);assert.equal(f.cool,38);assert(f.cast);assert.equal(g.shots.length,0);
+ for(let i=0;i<5;i++)tick(g);assert.equal(g.shots.length,0);
+ tick(g);assert.equal(g.shots.length,1);assert.equal(f.cast,null);
+ let o=g.shots[0];assert.equal(o.power,15);assert.equal(o.vx,12);assert.equal(o.size,48);assert.equal(o.age+o.life,30);assert.equal(o.vx*(o.age+o.life),360);
+ g=mk();f=g.p[0];b=g.p[1];special(g,f,0,0);harm(g,b,f,10,-1);g.stop=0;
+ for(let i=0;i<7;i++)tick(g);assert.equal(g.shots.length,0);assert.equal(f.cast,null);
+ g=mk();f=g.p[0];special(g,f,0,0);knockout(g,f);for(let i=0;i<7;i++)tick(g);assert.equal(g.shots.length,0);
+ // Editing the definition continues to change the actual attack.
+ const move=roster[1].specials.neutral,original=move.execute;
  try {
-  move.execute=({projectile})=>projectile({kind:1,speed:12,damage:20,size:53,lifetime:30});
-  const changed=test(1);
-  special(changed,changed.p[0],0,0);
-  assert.equal(changed.shots[0].power,20);
-  assert.equal(changed.shots[0].life,30);
- } finally { move.execute=original; }
+  move.execute=({projectile})=>projectile({kind:1,speed:12,damage:20,size:48,lifetime:30});
+  const changed=mk();special(changed,changed.p[0],0,0);
+  for(let i=0;i<6;i++)tick(changed);
+  assert.equal(changed.shots[0].power,20);assert.equal(changed.shots[0].age+changed.shots[0].life,30);
+ }finally{move.execute=original}
+ // Seven locusts retain damage and travel while lowering individual knockback.
+ g=mk();f=g.p[0];special(g,f,1,0);assert.equal(f.cool,50);assert.deepEqual(g.events.map(e=>e.delay),[0,4,8,12,16,20,24]);
+ for(const e of g.events)e.fn();assert.equal(g.shots.length,7);for(const o of g.shots){assert.equal(o.power,3);assert.equal(o.force,.55);assert.equal(o.vx,7);assert.equal(o.life,68)}
+ // Pillar: recovery lift stays the same, fire rises farther, and both damage components change.
+ g=mk();f=g.p[0];b=g.p[1];b.x=f.x+50;b.y=f.y;special(g,f,0,-1);
+ assert.equal(f.cool,40);assert.equal(f.vy,-22.16);assert(f.recover);assert.equal(g.shots[0].power,12);assert.equal(g.shots[0].vy,-6);assert.equal(g.shots[0].life,30);assert(Math.abs(b.dmg-8*1.034)<1e-9);
+ // Tablet replacement, per-player ownership, blocking, immunity for ultimate projectiles.
+ g=mk();f=g.p[0];b=g.p[1];special(g,f,0,1);assert.equal(f.cool,90);assert.equal(g.extra[0].w,150);assert.equal(g.extra[0].ttl,240);assert.equal(g.shots[0].power,10);assert.equal(g.shots[0].life,240);
+ f.x+=100;special(g,f,0,1);assert.equal(g.extra.length,1);assert.equal(g.shots.length,1);
+ const wall=g.shots[0];b.x=1200;f.x=wall.x-160;
+ const incoming=shoot(g,b,'fire',wall.x+120,wall.y,-240,0,12,12,10);
+ const ultimateShot=shoot(g,b,'star',wall.x+120,wall.y,-240,0,12,12,10,{ult:true,pierce:true});
+ shots(g);assert(!g.shots.includes(incoming));assert(g.shots.includes(ultimateShot));assert.equal(f.dmg,0);
+ // A projectile created first is blocked as well, independent of update order.
+ g=mk();f=g.p[0];b=g.p[1];f.x=400;b.x=1100;
+ const early=shoot(g,b,'fire',600,f.y-55,-240,0,12,12,10);
+ special(g,f,0,1);shots(g);assert(!g.shots.includes(early));assert.equal(f.dmg,0);
+ g=makeMatch(0,1,[1,1],[0,0],{...baseRules});special(g,g.p[0],0,1);special(g,g.p[1],0,1);
+ assert.equal(g.extra.length,2);assert.equal(g.shots.length,2);
+ g=mk();f=g.p[0];special(g,f,0,1);
+ for(let i=0;i<239;i++){terrain(g);shots(g)}assert.equal(g.extra[0].ttl,1);assert.equal(g.shots[0].life,1);
+ terrain(g);shots(g);assert.equal(g.extra.length,0);assert.equal(g.shots.length,0);
+ // A grounded target gets exactly the documented 14% knockback reduction.
+ let ground=mk(),air=mk();air.p[0].ground=-1;
+ harm(ground,ground.p[1],ground.p[0],10,-1);harm(air,air.p[1],air.p[0],10,-1);
+ assert(Math.abs(ground.p[0].vx/air.p[0].vx-.86)<1e-9);
+ // Ultimate activation, wave stats and strengthened central burst.
+ g=mk();f=g.p[0];b=g.p[1];ultimate(g,f);assert.equal(g.cin.t,90);
+ for(let i=0;i<89;i++)tick(g);assert.equal(g.cin.t,1);assert.equal(g.shots.length,0);
+ tick(g);assert.equal(g.cin,null);assert.equal(g.shots.length,2);
+ for(const o of g.shots){assert.equal(o.power,30);assert.equal(Math.abs(o.vx),13);assert.equal(o.life,64);assert.equal(o.force,1.37)}
+ b.x=720;b.y=520;b.ifr=0;b.dodge=0;b.guard=0;b.ultTime=0;
+ g.events[0].fn();assert(Math.abs(b.dmg-24*1.034)<1e-9);assert(g.fx.some(o=>o.kind==='moses-aftermath'));assert(g.fx.some(o=>o.kind==='nova'&&o.size===220));
+ // Standard melee behavior remains unchanged.
+ g=mk();f=g.p[0];attack(g,f,'light',0,0);assert.equal(f.attack.power,6);
+ attack(g,f,'light',0,0);assert.equal(f.attack.power,8);
+ attack(g,f,'light',0,0);assert.equal(f.attack.power,10);
+ attack(g,f,'heavy',0,0,56);assert(Math.abs(f.attack.power-21.84)<1e-9);
+ attack(g,f,'grab',0,0);assert.equal(f.attack.power,11);
 }
+console.log('Moses: startup and interruption, locust knockback, recovery, tablet limit and projectile blocking, passive, ultimate, and normal attack stats passed.');
 console.log('Fighter registry and editable projectile values passed.');
 for(const r of roster){
  for(let m=0;m<4;m++){
