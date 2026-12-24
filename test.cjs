@@ -95,6 +95,59 @@ for(const [i,r] of roster.entries()){
  attack(g,f,'grab',0,0);assert.equal(f.attack.power,11);
 }
 console.log('Moses: startup and interruption, locust knockback, recovery, tablet limit and projectile blocking, passive, ultimate, and normal attack stats passed.');
+
+{
+ const mk=(opts={})=>{const g=makeMatch(0,1,[0,7],[0,0],{...baseRules,hazards:0,...opts});g.intro=0;return g};
+ const tick=g=>step(g,[{},{}]);
+ let g=mk(),[f,b]=g.p;
+ assert.deepEqual(f.r.stats,[8,7,6,7,9,4]);
+ special(g,f,0,0);assert.equal(f.cool,30);assert.equal(f.cast.duration,4);
+ for(let i=0;i<3;i++)tick(g);assert.equal(g.shots.length,0);
+ tick(g);let o=g.shots[0];assert.equal(o.power,13);assert.equal(o.size,46);assert.equal(o.vx*(o.age+o.life),260);
+ g=mk();[f,b]=g.p;special(g,f,1,0);assert.equal(f.cool,44);assert.equal(f.cast.duration,8);
+ for(let i=0;i<7;i++)tick(g);assert.equal(g.shots.length,0);
+ tick(g);o=g.shots[0];assert.equal(o.power,16);assert.equal(o.size,52);assert.equal(o.vx*(o.age+o.life),400);assert.equal(o.gravity,.22);assert(Math.abs(o.vy+4.4-o.age*.22)<1e-9);
+ b.x=o.x+o.vx;b.y=o.y+b.size*.48;shots(g);assert(g.fx.some(e=>e.kind==='jesus-table-impact'));
+ for(const [x,y] of [[0,0],[1,0]]){
+  g=mk();[f,b]=g.p;special(g,f,x,y);harm(g,b,f,10,-1);g.stop=0;
+  for(let i=0;i<9;i++)tick(g);assert.equal(g.shots.length,0);
+ }
+ g=mk();[f,b]=g.p;b.x=f.x+50;b.y=f.y;special(g,f,1,-1);
+ assert(Math.abs(f.vy+24.59)<1e-9);assert.equal(f.vx,8);assert.equal(f.cool,40);
+ assert(Math.abs(b.dmg-8*1.066)<1e-9);assert(g.fx.some(e=>e.kind==='jesus-ascension'));
+ for(const friendly of [0,1]){
+  g=makeMatch(0,1,[0,7,1,3],[0,0,0,0],{...baseRules,team:1,friendly,hazards:0});
+  const [caster,enemy,ally]=g.p;const x=caster.x,y=caster.y-55;
+  const add=(owner,dx,dy,opts={})=>shoot(g,owner,'wave',x+dx,y+dy,0,0,5,10,40,opts);
+  const erased=[add(enemy,280,0),add(enemy,0,-280),add(enemy,190,190)];
+  const protectedShots=[add(enemy,281,0),add(enemy,0,281),add(enemy,200,200),add(ally,10,0),add(caster,10,0),add(null,10,0),add(enemy,10,0,{ult:true}),add(enemy,10,0,{wall:true}),add(enemy,10,0,{structure:'test'})];
+  special(g,caster,0,1);assert.equal(caster.cool,60);
+  assert(erased.every(o=>o.life===0));assert(protectedShots.every(o=>o.life===40));
+  assert(g.fx.some(o=>o.kind==='jesus-peace'&&o.size===280));assert(g.fx.some(o=>o.kind==='nova'&&o.size===165));
+ }
+ for(const [offset,activates] of [[-180,true],[-100,true],[-181,false],[100,false]]){
+  g=mk();f=g.p[0];const {floorY,edge}=stageBounds(g);
+  Object.assign(f,{x:edge+offset,y:floorY+81,ground:-1,vx:0,vy:1,jumps:2,recover:true});
+  physics(g,f);assert.equal(f.walk,activates);
+  if(activates){assert.equal(f.vy,-11);assert.equal(f.jumps,1);assert.equal(f.recover,false);assert(g.fx.some(o=>o.kind==='jesus-water'));f.vy=1;f.y=floorY+81;physics(g,f);assert(f.vy>0)}
+ }
+ for(const offset of [180,181]){
+  g=mk();f=g.p[0];const {floorY,endX}=stageBounds(g);
+  Object.assign(f,{x:endX+offset,y:floorY+81,ground:-1,vx:0,vy:1,jumps:2,recover:true});
+  physics(g,f);assert.equal(f.walk,offset===180);
+ }
+ g=mk();[f,b]=g.p;ultimate(g,f);assert.equal(g.cin.t,90);assert.equal(f.ultTime,60);
+ for(let i=0;i<89;i++)tick(g);assert.equal(g.cin.t,1);
+ tick(g);assert.equal(g.cin,null);assert.equal(g.events[0].delay,40);
+ const marker=g.fx.find(o=>o.kind==='jesus-landing');assert.equal(marker.size,380);assert.equal(marker.life,40);
+ b.x=marker.x;b.y=marker.y+b.size*.5;f.x+=70;
+ for(let i=0;i<39;i++)tick(g);assert.equal(g.events[0].delay,1);assert(!g.fx.some(o=>o.kind==='jesus-descent'));
+ b.x=marker.x;b.y=marker.y+b.size*.5;b.vx=b.vy=0;b.ifr=b.guard=b.dodge=b.ultTime=0;tick(g);assert(Math.abs(f.x-marker.x)<10);assert(Math.abs(b.dmg-42*1.066)<1e-9);assert(g.fx.some(o=>o.kind==='nova'&&o.size===380));assert(g.fx.some(o=>o.kind==='jesus-descent'));
+ g=mk();f=g.p[0];for(const power of [6,8,10]){attack(g,f,'light',0,0);assert.equal(f.attack.power,power);assert.equal(f.attack.start,3);assert.equal(f.attack.span,6)}
+ attack(g,f,'heavy',0,0,56);assert(Math.abs(f.attack.power-21.84)<1e-9);assert.equal(f.attack.start,9);
+ attack(g,f,'grab',0,0);assert.equal(f.attack.power,11);assert.equal(f.attack.start,5);
+}
+console.log('Jesus: ratings, startup, travel, animation effects, counter protection, recovery, edge limit, ultimate and melee passed.');
 console.log('Fighter registry and editable projectile values passed.');
 for(const r of roster){
  for(let m=0;m<4;m++){

@@ -194,13 +194,17 @@ function shots(g){
   o.vy+=o.gravity||0;o.x+=o.vx;o.y+=o.vy;
   if(o.trap&&o.age>37)o.vx=0;
   if(o.bounce&&o.y>floorY-18){o.vy=-Math.max(5,Math.abs(o.vy));o.y=floorY-21}
-  if(!o.ult&&!o.wall&&blockers.some(w=>w.life>0&&w.f!==o.f&&intersects(w,oldX,oldY,o.x,o.y))){o.life=0;continue}
+  if(!o.ult&&!o.wall&&blockers.some(w=>w.life>0&&w.f!==o.f&&intersects(w,oldX,oldY,o.x,o.y))){
+   if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
+   o.life=0;continue
+  }
   if(o.wall&&!o.blockRadius)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
   for(const b of o.f?enemies(g,o.f):g.p.filter(alive)){
    if(o.hit.has(b)||b.ifr||b.dodge||Math.abs(o.x-b.x)>o.size+b.size*.19||Math.abs(o.y-b.y+b.size*.48)>o.size+b.size*.4)continue;
    if(!o.ult&&(b.reflect>0||b.parry>0)&&o.vx){o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');if(b.r.traits.counter)b.boost=b.r.traits.counter.boostFrames;break}
    o.hit.add(b);
    let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell');
+   if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
    if(got&&o.pull&&b.boss<0){b.vx=(o.f.x-b.x)*.065;b.vy=-5;b.stun=30}
    if(!o.pierce&&!o.wall){o.life=0;break}
   }
@@ -330,8 +334,10 @@ function physics(g,f){
  if(f.y>floorY&&f.y<floorY+102&&!f.stun&&f.ground<0&&!f.wall&&(Math.abs(f.x-edge)<29||Math.abs(f.x-endX)<29)&&f.prev.y!==1){
  f.ledge=39;f.ifr=29;f.vy=f.vx=0;f.y=floorY+59;f.x=f.x<720?edge-19:endX+19;f.recover=false;f.airDodge=false
  }
- if(f.r.traits.waterStep&&!f.walk&&f.y>floorY+f.r.traits.waterStep.depth&&f.vy>0&&!f.stun){
- f.walk=true;f.vy=f.r.traits.waterStep.lift;f.jumps=f.r.traits.waterStep.jumps;f.recover=false;fx(g,f.x,f.y,'water','#7cf4ff',126,23)
+ const water=f.r.traits.waterStep;
+ if(water&&!f.walk&&f.y>floorY+water.depth&&f.vy>0&&!f.stun&&
+   (water.maxEdgeDistance==null||(f.x<edge&&f.x>=edge-water.maxEdgeDistance)||(f.x>endX&&f.x<=endX+water.maxEdgeDistance))){
+ f.walk=true;f.vy=water.lift;f.jumps=water.jumps;f.recover=false;fx(g,f.x,f.y,water.effect??'water','#7cf4ff',126,23)
  }
  if(f.y>floorY+80&&f.y<floorY+156&&f.stun&&((f.x<edge&&f.x>edge-20&&f.vx>0)||(f.x>endX&&f.x<endX+20&&f.vx<0))){f.vx*=-.75;f.vy=-12}
 }

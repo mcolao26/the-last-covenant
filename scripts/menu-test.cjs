@@ -35,6 +35,29 @@ function runMenus(root){
   Net.room=null;Net.self=null;
   console.log('Moses render hooks and online visual snapshot round-trip passed.');
  }
+
+ {
+  const mk=()=>{const g=makeMatch(0,1,[0,7],[0,0],{...baseRules,hazards:0});g.intro=0;return g};
+  Net.self='b';Net.room={lineup:[{id:'a',name:'Jesus',skin:0},{id:'b',name:'Guest',skin:0}]};
+  const roundtrip=g=>unpack(JSON.parse(JSON.stringify(pack(g))));
+  for(const [direction,name,duration] of [[0,'jesus-palm',4],[1,'jesus-table',8]]){
+   const g=mk(),f=g.p[0];special(g,f,direction,0);
+   let guest=roundtrip(g);assert.equal(guest.p[0].cast.duration,duration);draw(g);draw(guest);
+   g.events[0].fn();guest=roundtrip(g);assert.equal(guest.shots[0].visual,name);draw(guest);
+  }
+  let g=mk(),f=g.p[0];special(g,f,0,-1);draw(roundtrip(g));
+  g=mk();f=g.p[0];shoot(g,g.p[1],'wave',f.x,f.y-55,0,0,5,12,40);special(g,f,0,1);
+  let guest=roundtrip(g);assert(guest.fx.some(o=>o.kind==='jesus-peace'));assert(guest.fx.some(o=>o.kind==='jesus-extinguish'));draw(guest);
+  g=mk();f=g.p[0];const {edge,floorY}=stageBounds(g);Object.assign(f,{x:edge-100,y:floorY+81,ground:-1,vy:1});
+  physics(g,f);guest=roundtrip(g);assert(guest.fx.some(o=>o.kind==='jesus-water'));draw(guest);
+  g=mk();f=g.p[0];for(let j=0;j<3;j++){attack(g,f,'light',0,j-1);f.attack.age=4;guest=roundtrip(g);assert.equal(guest.p[0].step,j);draw(guest)}
+  for(const type of ['heavy','grab']){attack(g,f,type,0,0,56);f.attack.age=10;draw(roundtrip(g))}
+  g=mk();f=g.p[0];ultimate(g,f);g.cin.t=45;guest=roundtrip(g);assert.equal(guest.cin.t,45);draw(guest);
+  g.cin=null;unleash(g,f);guest=roundtrip(g);assert(guest.fx.some(o=>o.kind==='jesus-landing'));draw(guest);
+  g.events[0].fn();guest=roundtrip(g);assert(guest.fx.some(o=>o.kind==='jesus-descent'));draw(guest);
+  Net.room=null;Net.self=null;
+  console.log('Jesus render hooks and online host-to-guest snapshot round-trip passed.');
+ }
  draw=()=>{};
  const samples=[];
  const snap=(label,expected)=>{
