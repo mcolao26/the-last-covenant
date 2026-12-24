@@ -1,0 +1,31 @@
+/* Online rooms use the same gilded, midnight interface as the solo game. */
+.netwrap{max-width:1100px;margin:auto;padding-bottom:1.2rem}
+.netentry{display:grid;grid-template-columns:1fr 1fr;gap:1.3rem;margin:1.2rem 0}
+.netcard{padding:1.45rem;border:1px solid #a685504f;background:linear-gradient(135deg,#0c1b2bed,#08111ee8);box-shadow:0 14px 36px #0005;border-radius:5px}
+.netcard h3{margin:.2rem 0 .65rem;font-size:1.35rem}
+.netcard p{line-height:1.45;margin:.4rem 0 .9rem}
+.netfield{display:flex;flex-direction:column;gap:.4rem;margin:.8rem 0}
+.netfield input{width:100%;min-height:44px;padding:.6rem .75rem;border:1px solid #ad8e568c;background:#05111b;color:#fff5d9;font:inherit;border-radius:3px}
+.netcode{font-family:monospace;font-size:2.15rem;letter-spacing:.18em;font-weight:bold;color:#ffe5a7;user-select:text}
+.nethead{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap;margin:.9rem 0}
+.netstatus{color:#a9dbbe;font-size:.9rem;white-space:nowrap}
+.netstatus.warn{color:#ffc073}
+.netplayers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;margin-bottom:1rem}
+.netseat{padding:.65rem;border:1px solid #ba98584f;border-top:3px solid var(--c,#b89350);background:#071522dd;min-height:82px;display:flex;align-items:center;gap:.6rem;overflow:hidden}
+.netseat .face{width:3.1rem;height:3.1rem;flex-shrink:0}
+.netseat strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.netseat .mini{font-size:.8rem}
+.netlayout{display:grid;grid-template-columns:1.2fr .8fr;gap:1rem}
+.netlayout .grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+.netlayout .fighter{min-width:0}
+.netsettings{display:grid;gap:.45rem}
+.netsettings label{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.netsettings select{max-width:68%;padding:.35rem}
+.netactions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.55rem;margin-top:1rem}
+.neterror{color:#ffb0a2;min-height:1.2em;margin-top:.5rem}
+.netmatch{position:absolute;right:4.8rem;top:.45rem;z-index:5;padding:.4rem .7rem;background:#071424dd;border:1px solid #d8b47c5e;color:#ffedc6;font-size:.76rem;pointer-events:none;max-width:40%;text-align:right}
+.netmatch.warn{color:#ffd08c}
+.netbanner{position:absolute;top:19%;left:50%;transform:translateX(-50%);background:#0a1b2def;padding:.8rem 1.15rem;border:1px solid #d8b47c;pointer-events:none;text-align:center;color:#fff1d0}
+.netbanner[hidden]{display:none}
+@media(max-width:760px){.netentry,.netlayout{grid-template-columns:1fr}.netplayers{grid-template-columns:repeat(2,minmax(0,1fr))}.netseat .face{width:2rem;height:2rem}.netcard{padding:1rem}.netcode{font-size:1.55rem}.netmatch{font-size:.66rem}}
+

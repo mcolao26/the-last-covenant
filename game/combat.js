@@ -5,8 +5,8 @@ const clamp=(n,min,max)=>Math.max(min,Math.min(n,max)),pick=a=>a[Math.floor(Math
 function stageBounds(g){const p=arenas[g.stage].floor;return {floorY:p.y,edge:p.x,endX:p.x+p.width}}
 const near=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*.8);
 function fighter(id,i,lv,team,g,boss=-1) {
- const r=roster[id],size=boss>=0?200:r.size;
- const f={id,r,i,lv,team,boss,size,x:0,y:0,face:1,vx:0,vy:0,meter:0,dmg:g.rules.start,lives:g.rules.lives||Infinity,score:0,kos:0,falls:0,total:0,peak:0,combo:0,best:0,comboT:0,shield:100,stun:0,ifr:0,cool:0,blink:0,drop:0,dodge:0,guard:0,parry:0,reflect:0,burn:0,builds:0,shots:0,charges:0,counter:0,fly:0,boost:0,barrier:0,ultTime:0,hitCount:0,ready:false,out:false,spawn:0,lastHit:0,last:null,brain:0,jumps:0,wall:0,recover:false,walk:false,coyote:0,ledge:0,hold:0,pose:0,prev:{},hp:boss>=0?340:180};
+ const r=roster[id],size=boss>=0?bossDefinitions[boss].size:r.size;
+ const f={id,r,i,lv,team,boss,size,x:0,y:0,face:1,vx:0,vy:0,meter:0,dmg:g.rules.start,lives:g.rules.lives||Infinity,score:0,kos:0,falls:0,total:0,peak:0,combo:0,best:0,comboT:0,shield:100,stun:0,ifr:0,cool:0,blink:0,drop:0,dodge:0,guard:0,parry:0,reflect:0,burn:0,builds:0,shots:0,charges:0,counter:0,fly:0,boost:0,barrier:0,ultTime:0,hitCount:0,ready:false,out:false,spawn:0,lastHit:0,last:null,brain:0,jumps:0,wall:0,recover:false,walk:false,coyote:0,ledge:0,hold:0,pose:0,prev:{},hp:boss>=0?bossDefinitions[boss].health.battle:180};
  return f
 }
 function place(g,f,x,first=false){
@@ -70,7 +70,7 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal'){
  b.vx=(dir||1)*strength*(up>.94?.34:1);b.vy=-strength*up;
  b.stun=Math.round(clamp(strength*1.53+power*.44,9,57));b.ground=-1;b.ledge=0;b.hold=0;b.attack=null;b.cool=0;b.guard=0;
  if(b.vy>0)b.drop=7
- }else if(b.boss>=0)b.stun=power>19?8:0;
+ }else if(b.boss>=0){const s=bossDefinitions[b.boss].stagger;b.stun=power>s.damageThreshold?s.duration:0};
  b.blink=6;b.ifr=grab?12:4;
  fx(g,b.x,b.y-b.size*.49,'impact',c,clamp(power*5,46,150),13,dir);
  g.shake=Math.max(g.shake,Math.min(14,power*.54));g.stop=Math.max(g.stop,power>15?6:3);
@@ -86,7 +86,7 @@ function blast(g,f,x,y,r,p,force=1,up=.7,kind='spell'){
 }
 function attack(g,f,type,x,y,amount=0){
  let heavy=type==='heavy',grab=type==='grab',air=f.ground===-1;
- const n=f.r.stats[3],reach=(grab?(f.r.traits.grabReach??75):heavy?97+n*4:76+n*3)+(f.boss>=0?64:0);
+ const n=f.r.stats[3],reach=(grab?(f.r.traits.grabReach??75):heavy?97+n*4:76+n*3)+(f.boss>=0?bossDefinitions[f.boss].meleeReachBonus:0);
  if(f.ifr>28)f.ifr=0;
  if(x)f.face=x;
  const d=f.face;
@@ -208,7 +208,7 @@ function cpu(g,f){
  if(f.meter>=100&&ax<(ranged?550:280)&&will)c.ult=true;
  else if(dy<-98&&ax<390&&f.vy>=0){c.jump=true;c.x=s}
  else if(dy>77&&f.ground>0)c.y=1;
- else if(will&&Math.abs(dy)<112&&ax<(f.boss>=0?198:126)){
+ else if(will&&Math.abs(dy)<112&&ax<(f.boss>=0?bossDefinitions[f.boss].cpuAttackDistance:126)){
    let v=Math.random();c.x=s;
    if((b.attack||b.hold||b.pose)&&v<n*.065){c.guard=true;c.x=0;if(f.r.ai.counterSpecial){c.guard=false;c.special=true;c.y=1}}
    else if(v<.12||b.guard||v<f.r.ai.grabProbability)c.grab=true;
@@ -225,15 +225,14 @@ function cpu(g,f){
  return c
 }
 function bossAI(g,f){
- const b=g.p[0],i=f.boss,phase=Math.floor(f.dmg/(f.hp/4)),period=118-phase*12;
+ const b=g.p[0],attack=bossDefinitions[f.boss].attack;
+ const phase=Math.floor(f.dmg/(f.hp/attack.phases)),period=Math.max(1,attack.baseInterval-phase*attack.intervalReductionPerPhase);
  f.face=b.x<f.x?-1:1;
  if(g.t%period===0&&alive(b)){
- const x=b.x,dir=f.face;
- if(i===0){fx(g,x,496,'target','#73fbff',135,40);after(g,37,()=>shoot(g,f,15,x,685,0,-14,18,94,60,{pierce:true}))}
- if(i===1){f.dash=30;f.vx=dir*22;after(g,30,()=>blast(g,f,f.x,522,175,18))}
- if(i===2)for(let j=0;j<5;j++)shoot(g,f,'fire',f.x,f.y-147,dir*9,3*j-4,12,39,110);
- if(i===3){let k=[13,6,'fire','spear'][phase%4];for(let j=-2;j<=2;j++)shoot(g,f,k,x+j*130,-140-80*Math.abs(j),0,12,16,44,100)}
- sound('earth')
+  const projectile=({kind,x,y,vx,vy,damage,size,lifetime,options={}})=>shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,options);
+  const areaAttack=({x,y,radius,damage,force=1,lift=.7})=>blast(g,f,x,y,radius,damage,force,lift);
+  attack.execute({g,f,x:b.x,dir:f.face,phase,attack,projectile,areaAttack,fx,after});
+  sound(attack.sound)
  }
  return cpu(g,f)
 }
@@ -288,7 +287,7 @@ function physics(g,f){
  if(f.ledge)return;
  let old=f.y;
  f.x+=f.vx;
- if(f.boss>=0)f.x=clamp(f.x,edge+40,endX-40);
+ if(f.boss>=0){const p=bossDefinitions[f.boss].edgePadding;f.x=clamp(f.x,edge+p,endX-p)}
  f.vy=Math.min(23,f.vy+(f.vy>0&&!f.stun?(f.r.traits.fallingGravity??.695):.695)*g.rules.gravity);f.y+=f.vy;
  const plat=g.plats[f.ground];
  if(plat&&Math.abs(old-plat.y)<6&&f.x>=plat.x-6&&f.x<=plat.x+plat.w+6&&f.vy>=0){f.y=plat.y;f.vy=0;return}

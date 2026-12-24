@@ -14,31 +14,6 @@ async function requestRoom(action,extra={}){
  if(!response.ok)throw Object.assign(new Error(data.error||'Room request failed.'),{status:response.status});
  return data
 }
-function onlineHome(message=''){
- music('select');game=null;Net.error=message;
- let savedName='Champion';try{savedName=localStorage.getItem('covenant-online-name')||savedName}catch{}
- show('online',`<div class="content netwrap">${header('Multiplayer','The Last Covenant · Online')}
- <div class="netcard"><h3>Enter the covenant</h3><label class="netfield">Your display name<input id="netname" maxlength="18" autocomplete="nickname" value="${esc(savedName)}" placeholder="Champion"></label><p class="note">Play live with up to four people on different devices. Each player needs permission to open this shared Site.</p></div>
- <div class="netentry"><section class="netcard"><h3>Host a room</h3><p>Choose the arena and rules. Share your room code with friends.</p>${btn('net:create','Create room','primary','id="netcreate"')}</section>
- <section class="netcard"><h3>Join a room</h3><label class="netfield">Room code<input id="netcode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(netCode())}" placeholder="AB12CD" style="text-transform:uppercase;letter-spacing:.12em"></label>${btn('net:join','Join room','primary','id="netjoin"')}</section></div><div class="neterror" id="neterror" role="status">${esc(message)}</div><p class="note">Host: keep the game tab open and visible during the match. Keyboard and gamepad controls use your existing settings.</p></div>`)
-}
-function netSelect(k,values,selected,disabled){return `<select data-net="${k}" aria-label="${k}" ${disabled?'disabled':''}>${values.map(([v,l])=>`<option value="${v}" ${v===selected?'selected':''}>${l}</option>`).join('')}</select>`}
-function lobby(){
- const r=Net.room,me=myPlayer();if(!r||!me)return;
- const s=r.settings,disabled=!Net.host;
- const opts=(n,label)=>Array.from({length:n},(_,i)=>[i+1,label(i+1)]);
- const seat=(p,i)=>`<div class="netseat" style="--c:${colors[i]}">${p?face(p.fighter):'<span class="mini">＋</span>'}<div style="min-width:0"><strong>${p?esc(p.name)+(p.id===Net.self?' (you)':''):'Open seat'}</strong><div class="mini">${p?(p.host?'Host · ':'')+(!p.connected?'Disconnected':p.ready?'Ready':'Choosing'):'Waiting for player'}</div>${p?'<div class="mini">'+esc(roster[p.fighter].name)+'</div>':''}</div></div>`;
- let allReady=r.players.length>=2&&r.players.every(p=>p.ready&&p.connected);
- show('lobby',`<div class="content netwrap">${header('Online lobby','Multiplayer · '+(Net.host?'Hosting':'Joined'),'net:leave')}
- <div class="nethead"><div><div class="eyebrow">Room code</div><span class="netcode">${r.code}</span></div><div class="inline wrap">${btn('net:copy','Copy code')}${btn('net:invite','Copy invite link')}<span id="netstatus" class="netstatus" role="status">Connected</span></div></div>
- <div class="netplayers">${Array.from({length:4},(_,i)=>seat(r.players[i],i)).join('')}</div>
- <div class="netlayout"><div class="netcard"><h3>Choose your champion</h3><div class="grid">${roster.map((f,i)=>btn('net:pick'+i,face(i)+'<em>'+f.name+'</em>','fighter'+(me.fighter===i?' sel':''), 'aria-label="'+esc(f.full)+'"')).join('')}</div><div class="spread wrap" style="margin-top:.6rem"><span class="note">${roster[me.fighter].title}</span>${btn('net:skin','Costume · '+skins[me.skin])}</div></div>
- <div class="netcard"><h3>Match rules</h3><div class="stageart" style="min-height:110px;height:120px;background-image:linear-gradient(transparent,#050b15dd),url(art/${arenas[s.stage].background}.webp)"><span class="eyebrow">${arenas[s.stage].ref}</span><h3>${arenas[s.stage].name}</h3></div>
- <div class="netsettings"><label>Arena${netSelect('stage',arenas.map(a=>[a.id,a.name]),s.stage,disabled)}</label><label>Lives${netSelect('lives',opts(5,x=>x),s.lives,disabled)}</label><label>Minutes${netSelect('time',opts(10,x=>x+' min'),s.time,disabled)}</label><label>CPU opponents${netSelect('cpus',[[0,'None'],[1,'1'],[2,'2'],[3,'3']],s.cpus,disabled)}</label><label>CPU difficulty${netSelect('difficulty',opts(10,x=>'Lv. '+x),s.difficulty,disabled)}</label><label>Hazards${netSelect('hazards',[[0,'Off'],[1,'On']],s.hazards,disabled)}</label><label>Items${netSelect('items',[[0,'Off'],[1,'On']],s.items,disabled)}</label><label>Revelation${netSelect('rate',[[0,'Off'],[.5,'½×'],[1,'1×'],[1.5,'1.5×'],[2,'2×']],s.rate,disabled)}</label></div>
- <p class="note">${Net.host?'Changes reset readiness. Empty seats can be filled by CPUs (up to four fighters total).':'Only the host can change match rules.'}</p></div></div>
- <div class="netactions">${btn('how','Controls')}${btn('net:leave',Net.host?'Close room':'Leave room','ghost')}${btn('net:ready',me.ready?'Cancel ready':'Ready',me.ready?'tiny':'primary')}${Net.host?btn('net:start','Start battle','primary',allReady?'':'disabled'):''}</div>
- <p class="note">${allReady?(Net.host?'All players are ready. Start the battle!':'All players ready. Waiting for host…'):'At least two connected players must ready up.'} Share the Site itself before sending the code.</p><div id="neterror" class="neterror" role="status">${esc(Net.error)}</div></div>`)
-}
 function syncLobby(){
  const r=Net.room;if(!r||dialog)return;
  const sig=JSON.stringify([r.phase,r.settings,r.players,r.lineup]);
@@ -53,7 +28,7 @@ function onlineBegin(r){
  g.localIndex=r.lineup.findIndex(p=>p.id===Net.self);
  g.p.forEach((f,i)=>{f.playerName=r.lineup[i].id===Net.self?'YOU':r.lineup[i].name;f.skin=r.lineup[i].skin});
  music(tracks[r.settings.stage]);
- show('play',`<div class="topstrip">The Last Covenant · Online</div><div id="netstatus" class="netmatch">Room ${r.code} · ${Net.host?'Host':'Connecting…'}</div><div id="netbanner" class="netbanner" ${Net.host?'hidden':''}>Waiting for host…</div><div class="helpstrip">${[['left','Move'],['jump','Jump'],['light','Light'],['heavy','Heavy'],['special','Special'],['guard','Shield'],['grab','Grab'],['ult','Revelation']].map(([k,n])=>'<span class="keyhint">'+kb(k)+(k==='left'?kb('right'):'')+n+'</span>').join('')}</div><div class="pauseBtn">${iconBtn('pause','pause','Online match options')}</div>`);
+ showOnlineMatch(r);
  draw(g)
 }
 function onlineSound(k){if(Net.room&&Net.host&&screen==='play'&&!Net.result){Net.sounds.push([++Net.soundSeq,k]);if(Net.sounds.length>32)Net.sounds.shift()}}
@@ -112,19 +87,6 @@ function onlineFrame(now,dt){
  const banner=$('#netbanner');if(banner){banner.hidden=!waiting||Net.result;banner.textContent=Net.visual?.hostHidden?'Host tab is inactive. Waiting for host…':Net.received?'Waiting for host to reconnect…':'Waiting for host…'}
  netStatus('Room '+Net.room.code+' · '+(Net.failedAt?'Reconnecting…':Net.host?'Host':waiting?'Waiting…':Math.round(Net.lag)+' ms'),!!Net.failedAt||waiting);
  return true
-}
-function onlineResult(){
- if(Net.result)return;Net.result=true;clearInput();
- const g=game,local=g.p[g.localIndex],won=g.finish.winner===local.team,drawn=g.finish.draw;
- let win=g.p.find(f=>f.team===g.finish.winner&&!f.out)||g.p.find(f=>f.team===g.finish.winner);
- if(won)prefs.wins++;prefs.plays++;prefs.xp[local.id]+=won?55:20;save();
- popup('netresult',drawn?'Draw':won?'Victory':'Defeat',`<div class="center winhead"><div class="eyebrow">Online · ${arenas[g.stage].name}</div>${win&&!drawn?model(win.id,1)+'<h3>'+esc(Net.room.lineup[win.i].name)+' wins</h3>':''}</div><table class="results"><thead><tr><th>Fighter</th><th>KOs</th><th>Falls</th><th>Damage dealt</th></tr></thead><tbody>${g.p.map((f,i)=>`<tr style="color:${colors[i]}"><td>${esc(Net.room.lineup[i].name)} · ${f.r.name}</td><td>${f.kos}</td><td>${f.falls}</td><td>${Math.round(f.total)}%</td></tr>`).join('')}</tbody></table><div class="actions">${Net.host?btn('net:lobby','Return to lobby','primary'):'<span class="note">Waiting for host to return to lobby…</span>'}${btn('net:leave','Leave room')}</div>`);
- music('victory');if(won)sound('voice-victory')
-}
-function onlinePause(){
- if(Net.result||!game)return;clearInput();
- const f=game.p[game.localIndex??0];
- popup('netpause','Match options',`<p>The online match continues while this menu is open.</p><h3>${f.r.full} · ${f.r.title}</h3><p>${f.r.moves.join(' · ')}</p><div class="actions">${btn('resume','Resume','primary')}${btn('how','Controls')}${btn('net:leave','Leave room')}</div>`)
 }
 function onlineBack(){
  if(screen==='online'){if(Net.busy){toast('Please wait for the room request.');return true}home();return true}
@@ -187,7 +149,7 @@ function onlineAction(a){
  if(a==='create'||a==='join'){joinCreate(a);return}
  if(!Net.room)return;
  if(a==='copy'||a==='invite'){copyRoom(a==='invite');return}
- if(a==='leave'){if(screen==='play'&&!Net.result){popup('netleave','Leave match?',`<p>${Net.host?'Closing the room ends the match for everyone.':'A CPU can take over your fighter.'}</p><div class="actions">${btn('resume','Keep playing')}${btn('net:confirmleave','Leave room','primary')}</div>`);return}mutate('leave');return}
+ if(a==='leave'){if(screen==='play'&&!Net.result){confirmOnlineLeave();return}mutate('leave');return}
  if(a==='confirmleave'){mutate('leave');return}
  if(a.startsWith('pick')){const f=+a.slice(4);mutate('pick',{fighter:f,skin:prefs.skins[f]||0});return}
  if(a==='skin'){const p=myPlayer();mutate('pick',{fighter:p.fighter,skin:(p.skin+1)%(prefs.xp[p.fighter]>=100?4:3)});return}

@@ -20,8 +20,9 @@ The game saves settings, mastery, records, favorite fighter, costumes and the cu
 - `game/arenas/` contains one editable file per arena, with platform geometry, hazards, visuals, music selection and biblical references. See [arena editing guide](game/arenas/README.md).
 - `data.js` exposes the fighter and arena registries and defines endings and settings.
 - `combat.js` runs the shared fixed 60 Hz simulation. Fighter IDs remain stable. All timed attacks are scheduled in simulation ticks so pausing freezes them.
+- `game/bosses/` contains one editable file for each boss, including health, phase timing, dedicated attacks and arena/fighter kit. See [boss editing guide](game/bosses/README.md).
 - `paint.js` draws the world, sprite frames, overlays and visual effects on a 1440 × 810 canvas.
-- `menu.js` renders the screens and dialogs. `main.js` owns the input, sound, persistence and match flow.
+- `game/menus/` contains individual screens, dialogs, reusable components and navigation. `game/styles/` separates ordered CSS by purpose. See [menu editing guide](game/menus/README.md). `main.js` owns input, sound and match flow; `online.js` owns room networking.
 - `art` includes the character atlases, illustrations, props, arenas and two locally hosted fonts with their licenses. `sound` contains the original score, effects and announcer.
 - Run `node test.cjs` for deterministic combat checks. Run `node simulate.cjs` for a sample of CPU match outcomes across the roster.
 

@@ -1,0 +1,18 @@
+'use strict';
+function netSelect(k,values,selected,disabled){return `<select data-net="${k}" aria-label="${k}" ${disabled?'disabled':''}>${values.map(([v,l])=>`<option value="${v}" ${v===selected?'selected':''}>${l}</option>`).join('')}</select>`}
+function lobby(){
+ const r=Net.room,me=myPlayer();if(!r||!me)return;
+ const s=r.settings,disabled=!Net.host;
+ const opts=(n,label)=>Array.from({length:n},(_,i)=>[i+1,label(i+1)]);
+ const seat=(p,i)=>`<div class="netseat" style="--c:${colors[i]}">${p?face(p.fighter):'<span class="mini">＋</span>'}<div style="min-width:0"><strong>${p?esc(p.name)+(p.id===Net.self?' (you)':''):'Open seat'}</strong><div class="mini">${p?(p.host?'Host · ':'')+(!p.connected?'Disconnected':p.ready?'Ready':'Choosing'):'Waiting for player'}</div>${p?'<div class="mini">'+esc(roster[p.fighter].name)+'</div>':''}</div></div>`;
+ let allReady=r.players.length>=2&&r.players.every(p=>p.ready&&p.connected);
+ show('lobby',`<div class="content netwrap">${header('Online lobby','Multiplayer · '+(Net.host?'Hosting':'Joined'),'net:leave')}
+ <div class="nethead"><div><div class="eyebrow">Room code</div><span class="netcode">${r.code}</span></div><div class="inline wrap">${btn('net:copy','Copy code')}${btn('net:invite','Copy invite link')}<span id="netstatus" class="netstatus" role="status">Connected</span></div></div>
+ <div class="netplayers">${Array.from({length:4},(_,i)=>seat(r.players[i],i)).join('')}</div>
+ <div class="netlayout"><div class="netcard"><h3>Choose your champion</h3><div class="grid">${roster.map((f,i)=>btn('net:pick'+i,face(i)+'<em>'+f.name+'</em>','fighter'+(me.fighter===i?' sel':''), 'aria-label="'+esc(f.full)+'"')).join('')}</div><div class="spread wrap" style="margin-top:.6rem"><span class="note">${roster[me.fighter].title}</span>${btn('net:skin','Costume · '+skins[me.skin])}</div></div>
+ <div class="netcard"><h3>Match rules</h3><div class="stageart" style="min-height:110px;height:120px;background-image:linear-gradient(transparent,#050b15dd),url(art/${arenas[s.stage].background}.webp)"><span class="eyebrow">${arenas[s.stage].ref}</span><h3>${arenas[s.stage].name}</h3></div>
+ <div class="netsettings"><label>Arena${netSelect('stage',arenas.map(a=>[a.id,a.name]),s.stage,disabled)}</label><label>Lives${netSelect('lives',opts(5,x=>x),s.lives,disabled)}</label><label>Minutes${netSelect('time',opts(10,x=>x+' min'),s.time,disabled)}</label><label>CPU opponents${netSelect('cpus',[[0,'None'],[1,'1'],[2,'2'],[3,'3']],s.cpus,disabled)}</label><label>CPU difficulty${netSelect('difficulty',opts(10,x=>'Lv. '+x),s.difficulty,disabled)}</label><label>Hazards${netSelect('hazards',[[0,'Off'],[1,'On']],s.hazards,disabled)}</label><label>Items${netSelect('items',[[0,'Off'],[1,'On']],s.items,disabled)}</label><label>Revelation${netSelect('rate',[[0,'Off'],[.5,'½×'],[1,'1×'],[1.5,'1.5×'],[2,'2×']],s.rate,disabled)}</label></div>
+ <p class="note">${Net.host?'Changes reset readiness. Empty seats can be filled by CPUs (up to four fighters total).':'Only the host can change match rules.'}</p></div></div>
+ <div class="netactions">${btn('how','Controls')}${btn('net:leave',Net.host?'Close room':'Leave room','ghost')}${btn('net:ready',me.ready?'Cancel ready':'Ready',me.ready?'tiny':'primary')}${Net.host?btn('net:start','Start battle','primary',allReady?'':'disabled'):''}</div>
+ <p class="note">${allReady?(Net.host?'All players are ready. Start the battle!':'All players ready. Waiting for host…'):'At least two connected players must ready up.'} Share the Site itself before sending the code.</p><div id="neterror" class="neterror" role="status">${esc(Net.error)}</div></div>`)
+}

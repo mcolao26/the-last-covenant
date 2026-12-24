@@ -5,7 +5,8 @@ if (roster.length !== 16 || Array.from(roster).some(r => !r)) throw new Error('I
 // Stable IDs keep stage artwork, saves, boss encounters and online play compatible.
 const arenas = arenaDefinitions;
 if (arenas.length !== 10 || Array.from(arenas).some(a => !a)) throw new Error('Incomplete arena roster');
-const bosses=['Leviathan','Behemoth','The Great Dragon','The Four Horsemen'],bossArena=[0,1,5,4],bossKit=[9,7,15,13];
+if (bossDefinitions.length !== 4 || Array.from(bossDefinitions).some(b => !b)) throw new Error('Incomplete boss roster');
+const bosses=bossDefinitions.map(b=>b.name),bossArena=bossDefinitions.map(b=>b.arenaId),bossKit=bossDefinitions.map(b=>b.fighterId);
 const modes=['Battle','Arcade','Survival','Boss Battles','Training','Archives','Settings'];
 const colors=['#5ad8ff','#ff665e','#83eb91','#e6a0ff'];
 const items=['Manna','David’s Sling','Samson’s Jawbone','Shield of Faith','Jericho Horn','Mustard Seed','Loaves and Fishes','Flaming Sword'];

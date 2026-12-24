@@ -61,6 +61,24 @@ for(const r of roster){
  for(let j=0;j<215;j++)once(g);assert(!g.cin)
 }
 console.log('All 64 directional specials and 16 ultimates executed.');
+assert.equal(bossDefinitions.length,4);
+for(const [i,def] of bossDefinitions.entries()){
+ assert.equal(def.id,i);assert.equal(bosses[i],def.name);assert.equal(bossArena[i],def.arenaId);assert.equal(bossKit[i],def.fighterId);
+ const g=makeMatch(3,def.arenaId,[0,def.fighterId],[0,6],{...baseRules},i);
+ assert.equal(g.p[1].hp,def.health.battle);assert.equal(g.p[1].size,def.size);
+ g.t=def.attack.baseInterval;bossAI(g,g.p[1]);
+ assert(g.shots.length||g.events.length||g.p[1].dash);
+}
+{
+ const def=bossDefinitions[0],old=def.attack.projectile.damage;
+ try {
+  def.attack.projectile.damage=24;
+  const g=makeMatch(3,def.arenaId,[0,def.fighterId],[0,6],{...baseRules},0);
+  g.t=def.attack.baseInterval;bossAI(g,g.p[1]);g.events[0].fn();
+  assert.equal(g.shots[0].power,24);
+ } finally {def.attack.projectile.damage=old}
+}
+console.log('Boss registry, dedicated attacks and editable damage passed.');
 for(let i=0;i<4;i++){
  let g=makeMatch(3,bossArena[i],[i,bossKit[i]],[0,6],{...baseRules},i);
  for(let t=0;t<650&&!g.finish;t++)once(g,cpu(g,g.p[0]));

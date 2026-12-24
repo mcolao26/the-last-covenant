@@ -28,9 +28,9 @@ function star(x,y,r,c,points=4,rot=0){
 }
 function bossSprite(id,x,y,w,h,d=-1,phase=0){
  ct.save();ct.translate(x,y);ct.scale(-d,1);
- if(phase)ct.filter='hue-rotate('+phase*83+'deg)';
- const top=id>1?556:0,hh=id>1?691:553;
- img('boss',(id%2)*627,top,626,hh,-w/2,-h,w,h);ct.restore()
+ const {visual:v}=bossDefinitions[id];
+ if(phase)ct.filter='hue-rotate('+phase*(v.phaseHueStep??83)+'deg)';
+ img('boss',v.atlasX,v.atlasY,v.atlasWidth,v.atlasHeight,-w/2,-h,w,h);ct.restore()
 }
 function portrait(k,x,y,s){
  img('faces',(k%4)*313.5+1,Math.floor(k/4)*313.5+1,311,311,x,y,s,s)
@@ -116,6 +116,7 @@ function sprite(id,frame,x,y,height,face,skin){
 function color(f){return prefs.contrast?['#00e6ff','#ffb32a','#c9f9ff','#ff94f9'][f.i]:colors[f.i]}
 // Draw nameplates last and stack nearby labels without covering the fighters.
 let nameplates=[];
+function bossPhaseName(f){const def=bossDefinitions[f.boss],names=def.visual.phaseNames;return names?names[Math.min(names.length-1,Math.floor(f.dmg*def.attack.phases/f.hp))]:def.name}
 function renderFighter(g,f){
  if(!alive(f))return;
  let {x,y,size:h,face:d}=f,c=color(f),t=g.t+f.i*11;
@@ -133,7 +134,7 @@ function renderFighter(g,f){
  ct.save();
  if(f.ifr>6&&t%7<3||f.dodge>0)ct.globalAlpha=.59;
  if(f.boss>=0){
- const phase=f.boss===3?Math.min(3,Math.floor(f.dmg*4/f.hp)):0;
+ const def=bossDefinitions[f.boss],phase=def.visual.phaseNames?Math.min(def.visual.phaseNames.length-1,Math.floor(f.dmg*def.attack.phases/f.hp)):0;
  bossSprite(f.boss,x,y+yoff,h*1.16,h,d,phase)
  }else{
  if(f.blink>0)ct.filter='brightness(2.6)';
@@ -150,7 +151,7 @@ function renderFighter(g,f){
  if(g.finish&&g.finish.winner===f.team){ 
   glow(x,y-h*.57,h,'#ffef89',.4);for(let j=0;j<7;j++)star(x+Math.sin(j*3+g.over*.033)*85,y-h*.67+Math.cos(j*3+g.over*.033)*78,9,'#ffde80')
  }
- let tag=f.boss>=0?(f.boss===3?['Conquest','War','Famine','Death'][Math.min(3,Math.floor(f.dmg*4/f.hp))]:bosses[f.boss]):f.playerName??(f.i?'CPU '+f.i:'P1');
+ let tag=f.boss>=0?(bossPhaseName(f)):f.playerName??(f.i?'CPU '+f.i:'P1');
  if(g.rules.team===1)tag+=' · '+(f.team===0?'A':'B');
  let tx=clamp(x,62,1378),ty=clamp(y-h-36,31,654),w=Math.max(58,tag.length*10+17);
  nameplates.push({tx,ty,w,c,tag,f});

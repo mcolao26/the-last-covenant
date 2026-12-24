@@ -1,1 +1,1 @@
-{"name":"the-last-covenant","private":true,"type":"module","scripts":{"dev":"node scripts/dev.mjs","build":"node scripts/build.mjs","test":"node test.cjs && node scripts/rooms-test.mjs"}}
+{"name":"the-last-covenant","private":true,"type":"module","scripts":{"dev":"node scripts/dev.mjs","build":"node scripts/build.mjs","test":"node test.cjs && node scripts/menu-test.cjs && node scripts/rooms-test.mjs"}}
