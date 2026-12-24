@@ -466,7 +466,9 @@ function physics(g,f){
  if(f.vy>6)fx(g,f.x,f.y,'dust','#ffe4b6',65,12);
  f.vy=0;f.ground=landing;f.jumps=0;
  // A Carpenter can stand on constructions, but only a real arena landing or ledge resets recovery.
- if(!f.r.traits.arenaRecoveryOnly||!g.extra.includes(g.plats[landing]))f.recover=false;
+  const landed=g.plats[landing];
+ if((!f.r.traits.arenaRecoveryOnly||!g.extra.includes(landed))&&
+    !(landed.noOwnerRecovery&&landed.owner===f.i))f.recover=false;
  f.walk=false;f.airDodge=false;f.coyote=0;f.wall=0
  }
  }

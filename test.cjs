@@ -5,6 +5,28 @@ const ctx=vm.createContext({assert,console,sound(){},music(){},rnd:()=>((seed=Ma
 require('./scripts/load-combat.cjs')(ctx);
 vm.runInContext(`
 {
+ const g=makeMatch(0,1,[9,7],[0,0],{...baseRules,hazards:0});
+ const [f,b]=g.p;
+ assert.deepEqual([...f.r.stats],[6,4,7,9,6,7]);
+ for(let i=0;i<2;i++){special(g,f,0,0);g.events.shift().fn()}
+ assert.equal(g.shots.length,1);assert.equal(g.events[0].delay,12);
+ g.events.shift().fn();assert.equal(g.shots.length,2);assert.equal(g.shots[1].power,8);
+ special(g,f,0,1);g.events.shift().fn();
+ const gate=g.extra[0],blocker=g.shots.at(-1);
+ assert.equal(gate.w,128);assert.equal(gate.ttl,150);assert.equal(blocker.noContact,true);
+ for(let i=0;i<2;i++){
+  shoot(g,b,'wave',blocker.x+59,blocker.y,-30,0,12,10,10);
+  shots(g);
+ }
+ assert.equal(g.extra.length,0);assert.equal(g.shots.some(o=>o.structure==='noah-gate'),false);
+ ultimate(g,f);g.cin=null;unleash(g,f);
+ assert.deepEqual(g.events.map(e=>e.delay),[16,30]);g.events[0].fn();g.events[1].fn();
+ assert.deepEqual(g.shots.filter(o=>o.ult).map(o=>o.power),[18,28]);
+ knockout(g,f);assert.equal(f.charges,0);
+}
+`,ctx);
+vm.runInContext(`
+{
  const g=makeMatch(0,1,[8,7],[0,0],{...baseRules,hazards:0});
  const [f,b]=g.p;
  assert.deepEqual([...f.r.stats],[10,6,9,3,5,4]);
