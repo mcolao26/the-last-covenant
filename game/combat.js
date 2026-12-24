@@ -532,7 +532,7 @@ function world(g){
 }
 function knockout(g,f){
  if(f.dashMove){f.dashMove=null;f.dash=0}
- f.landingMove=null;f.stance=0;f.favor=0;f.burn=0;
+ f.landingMove=null;f.stance=0;f.favor=0;f.burn=0;f.pullUntil=0;
  f.r.traits.onKO?.(g,f);
  if(f.r.traits.craftsmanship)f.builds=0;
  if(f.cast)f.cast=null;
