@@ -120,6 +120,35 @@ function runMenus(root){
   Net.room=null;Net.self=null;
   console.log('Abraham cast, trap, altar, passive and ultimate render snapshots passed.');
  }
+ {
+  const mk=()=>{const g=makeMatch(0,1,[4,7],[0,0],{...baseRules,hazards:0});g.intro=0;return g};
+  Net.self='b';Net.room={lineup:[{id:'a',name:'Joseph',skin:0},{id:'b',name:'Guest',skin:0}]};
+  const roundtrip=g=>unpack(JSON.parse(JSON.stringify(pack(g))));
+  for(const [x,y,duration] of [[0,0,15],[1,0,8],[0,1,12]]){
+   const g=mk(),f=g.p[0];special(g,f,x,y);let guest=roundtrip(g);assert.equal(guest.p[0].cast.duration,duration);draw(guest);
+   g.events[0].fn();guest=roundtrip(g);draw(guest);
+   if(!x&&!y)assert(guest.fx.some(e=>e.kind==='joseph-hammer-impact'));
+   if(x)assert.equal(guest.shots[0].visual,'joseph-timber');
+   if(y){
+    const p=g.extra[0],wall=g.shots[0];assert.equal(guest.p[0].builds,1);
+    assert(guest.plats.some(p=>p.visual==='joseph-barricade'&&p.durability===3&&p.level===0));
+    g.p[1].x=1200;g.p[1].y=100;shoot(g,g.p[1],'fire',wall.x+180,wall.y,-360,0,8,15,10);shots(g);
+    guest=roundtrip(g);assert(guest.plats.some(p=>p.visual==='joseph-barricade'&&p.durability===2));draw(guest);
+    for(let i=0;i<2;i++){shoot(g,g.p[1],'fire',wall.x+180,wall.y,-360,0,8,15,10);shots(g)}
+    guest=roundtrip(g);assert(!guest.plats.some(p=>p.visual==='joseph-barricade'));assert(guest.fx.some(e=>e.kind==='joseph-crumble'));draw(guest);
+   }
+  }
+  let g=mk(),f=g.p[0];special(g,f,0,-1);let guest=roundtrip(g);assert(guest.plats.some(p=>p.visual==='joseph-scaffold'&&p.w===180));assert.equal(guest.p[0].builds,1);draw(guest);
+  g=mk();f=g.p[0];f.builds=5;for(const y of [-1,0,1]){attack(g,f,'light',0,y);f.attack.age=4;draw(roundtrip(g))}
+  for(const type of ['heavy','grab']){attack(g,f,type,0,0,56);f.attack.age=10;draw(roundtrip(g))}
+  f.attack=null;f.hold=0;f.pose=0;f.vx=6;draw(roundtrip(g));
+  g=mk();f=g.p[0];ultimate(g,f);g.cin.t=50;draw(roundtrip(g));g.cin=null;unleash(g,f);
+  guest=roundtrip(g);assert(guest.fx.some(e=>e.kind==='joseph-enclosure-warning'));draw(guest);
+  g.events[0].fn();g.events[1].fn();guest=roundtrip(g);assert.equal(guest.shots.filter(o=>o.visual==='joseph-wall-beam').length,2);assert(guest.shots.some(o=>o.visual==='joseph-roof'));draw(guest);
+  g.events[2].fn();guest=roundtrip(g);assert(guest.fx.some(e=>e.kind==='joseph-collapse'));draw(guest);
+  Net.room=null;Net.self=null;
+  console.log('Joseph cast, construction durability, level, normal attacks and cinematic guest render snapshots passed.');
+ }
  draw=()=>{};
  const samples=[];
  const snap=(label,expected)=>{

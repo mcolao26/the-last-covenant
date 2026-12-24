@@ -40,7 +40,7 @@ function removeLinkedPlatform(g,p){
 }
 function terrain(g){
  for(const p of [...g.extra])if(p.expiresAt!=null&&
-  (g.t>=p.expiresAt||!g.shots.some(o=>o.life>0&&o.structure===p.structure&&o.f?.i===p.owner&&o.expiresAt===p.expiresAt)))removeLinkedPlatform(g,p);
+  (g.t>=p.expiresAt||(p.requiresWall!==false&&!g.shots.some(o=>o.life>0&&o.structure===p.structure&&o.f?.i===p.owner&&o.expiresAt===p.expiresAt))))removeLinkedPlatform(g,p);
  const arena=arenas[g.stage],t=g.t,h=g.rules.hazards;
  const offset=p=>h&&p.motion?Math.sin(t*p.motion.frequency+p.motion.phase)*p.motion.amplitude:0;
  const platform=p=>({x:p.x,y:p.y+offset(p),w:p.width,tile:p.tile??arena.tile});
@@ -151,7 +151,9 @@ function melee(g,f){
 }
 function platform(g,f,tile,w=154){
  const {baseLifetime,maxBonus,bonusPerBuild}=f.r.traits.platformGrowth??{baseLifetime:160,maxBonus:180,bonusPerBuild:35};
- g.extra.push({x:f.x-w/2,y:f.y+2,w,tile,ttl:baseLifetime+Math.min(maxBonus,++f.builds*bonusPerBuild)})
+ // Item platforms do not advance Craftsmanship.
+ const count=f.r.traits.craftsmanship?1:++f.builds;
+ g.extra.push({x:f.x-w/2,y:f.y+2,w,tile,ttl:baseLifetime+Math.min(maxBonus,count*bonusPerBuild)})
 }
 function special(g,f,x,y){
  const m=y<0?2:y>0?3:x?1:0;
@@ -162,6 +164,7 @@ function special(g,f,x,y){
  if(x)f.face=x;
  const d=f.face;
  f.cool=move.cooldown;f.pose=move.poseFrames??17;f.specialName=move.name;f.badge=40;
+ move.begin?.({g,f,d,x,y});
 
  const execute=()=>{
   // Use the release position for delayed casts; normal moves still execute immediately.
@@ -225,6 +228,7 @@ function projectileTouches(o,b){
 }
 function shots(g){
  const {floorY}=stageBounds(g);
+ const collapsed=[];
  const blockers=g.shots.filter(o=>o.life>0&&o.wall&&o.blockRadius&&(o.expiresAt==null||g.t<o.expiresAt));
  const blocks=(wall,o)=>wall.f!==o.f&&(!wall.blockHostileOnly||!!(o.f&&wall.f&&o.f.team!==wall.f.team&&!o.structure&&!o.protected));
  // Test the projectile's swept path before fighter contact. This makes a wall work
@@ -242,8 +246,16 @@ function shots(g){
   o.vy+=o.gravity||0;o.x+=o.vx;o.y+=o.vy;
   if(o.trap&&o.age>37)o.vx=0;
   if(o.bounce&&o.y>floorY-18){o.vy=-Math.max(5,Math.abs(o.vy));o.y=floorY-21}
-  if(!o.ult&&!o.wall&&blockers.some(w=>w.life>0&&blocks(w,o)&&intersects(w,oldX,oldY,o.x,o.y))){
+  const blocker=!o.ult&&!o.wall&&blockers.find(w=>w.life>0&&blocks(w,o)&&intersects(w,oldX,oldY,o.x,o.y));
+  if(blocker){
    if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
+   if(blocker.durability!=null){
+    const p=g.extra.find(p=>p.structure===blocker.structure&&p.owner===blocker.f.i&&p.expiresAt===blocker.expiresAt);
+    blocker.durability--;
+    if(p)p.durability=blocker.durability;
+    if(blocker.blockEffect)fx(g,blocker.x,blocker.y,blocker.blockEffect,blocker.col,blocker.blockRadius,20);
+    if(blocker.durability<=0){blocker.life=0;if(p)collapsed.push(p)}
+   }
    o.life=0;continue
   }
   if(o.trapArmFrames){
@@ -266,7 +278,7 @@ function shots(g){
   }
   if(o.wall&&!o.blockRadius)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
   for(const b of o.f?enemies(g,o.f):g.p.filter(alive)){
-   if(!projectileTouches(o,b)||(o.platformTop!=null&&b.y<=o.platformTop+2))continue;
+   if(!projectileTouches(o,b)||(o.platformTop!=null&&b.y<=o.platformTop+2)||(o.contactHostileOnly&&o.f.team===b.team))continue;
    if(reflectShot(g,b,o))break;
    o.hit.add(b);
    let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell',o);
@@ -275,6 +287,7 @@ function shots(g){
    if(!o.pierce&&!o.wall){o.life=0;break}
   }
  }
+ for(const p of collapsed)removeLinkedPlatform(g,p);
  g.shots=g.shots.filter(o=>o.life>0&&o.x>-465&&o.x<1905)
 }
 function cpu(g,f){
@@ -395,7 +408,10 @@ function physics(g,f){
  f.y=g.plats[landing].y;
  if(f.stun>6&&f.vy>13){f.vy*=-.6;f.vx*=.86;f.stun=9;fx(g,f.x,f.y,'impact','#ffe7bb',65);return}
  if(f.vy>6)fx(g,f.x,f.y,'dust','#ffe4b6',65,12);
- f.vy=0;f.ground=landing;f.jumps=0;f.recover=false;f.walk=false;f.airDodge=false;f.coyote=0;f.wall=0
+ f.vy=0;f.ground=landing;f.jumps=0;
+ // A Carpenter can stand on constructions, but only a real arena landing or ledge resets recovery.
+ if(!f.r.traits.arenaRecoveryOnly||!g.extra.includes(g.plats[landing]))f.recover=false;
+ f.walk=false;f.airDodge=false;f.coyote=0;f.wall=0
  }
  }
  if(f.y>floorY&&f.y<floorY+102&&!f.stun&&f.ground<0&&!f.wall&&(Math.abs(f.x-edge)<29||Math.abs(f.x-endX)<29)&&f.prev.y!==1){
@@ -454,6 +470,7 @@ function world(g){
  g.loot.push(...drops)
 }
 function knockout(g,f){
+ if(f.r.traits.craftsmanship)f.builds=0;
  if(f.cast)f.cast=null;
  if(f.r.traits.earnedBarrier){f.hitCount=0;f.barrier=0;f.barrierTime=0}
  let a=f.lastHit>0?f.last:null;
