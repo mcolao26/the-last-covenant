@@ -1,7 +1,7 @@
 'use strict';
 const canvas=document.querySelector('#field'),ct=canvas.getContext('2d',{alpha:false});
 const TAU=Math.PI*2,art={};
-const fighterVisuals={moses:mosesVisuals,jesus:jesusVisuals,mary:maryVisuals};
+const fighterVisuals={moses:mosesVisuals,jesus:jesusVisuals,mary:maryVisuals,abraham:abrahamVisuals};
 function loadImage(k){if(!art[k]){let a=art[k]=new Image();a.src='art/'+k+'.webp'}return art[k]}
 function img(k,...args){let a=loadImage(k);if(a.tagName==='CANVAS'||a.complete&&a.naturalWidth)ct.drawImage(a,...args)}
 function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>a.background)].forEach(loadImage)}
@@ -62,6 +62,7 @@ function stagePaint(g){
  }
  for(let i=0;i<g.plats.length;i++){
  const p=g.plats[i],k=p.tile,h=i===0?170:Math.min(p.w*.211,57),w=p.w;
+ if(p.visual&&fighterVisuals[p.visual.split('-')[0]]?.platform?.(g,p))continue;
  if(p.ttl<30&&p.ttl%6>3)continue;
  ct.save();ct.translate(p.x,p.y);
 

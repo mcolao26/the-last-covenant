@@ -12,6 +12,7 @@ function fighter(id,i,lv,team,g,boss=-1) {
 function place(g,f,x,first=false){
  if(f.cast)f.cast=null;
  if(f.r.specials.down.canCast){f.barrierTime=0;f.intercessionCooldown=0}
+ if(f.r.traits.earnedBarrier){f.hitCount=0;f.barrierTime=0}
  const {floorY,edge,endX}=stageBounds(g);
  if(first)x=clamp(x,edge,endX);
  Object.assign(f,{x,y:first?floorY:208,vx:0,vy:0,face:x<720?1:-1,stun:0,ifr:first?0:112,blink:0,cool:0,shield:100,guard:0,drop:0,wall:0,ledge:0,recover:false,jumps:0,walk:false,attack:null,grabbed:null,hold:0,boost:0,parry:0,reflect:0,dodge:0,ultTime:0,burn:0,barrier:0,last:null,lastHit:0,ground:first?0:-1,airDodge:false,flying:0,prev:{},counter:0,charge:0,specialName:'',badge:0,water:0})
@@ -23,7 +24,23 @@ function makeMatch(mode,stage,ids,levels,rules,boss=-1,wave=1){
  ids.forEach((id,i)=>{let f=fighter(id,i,levels[i],rules.team===1?i%2:rules.team===2?Number(i!==0):i,g,i?boss:-1);place(g,f,spots[ids.length-2][i],true);if(train)f.meter=100;g.p.push(f)});
  terrain(g);return g
 }
+// A linked platform and its defensive projectile share one authoritative expiry.
+function removeLinkedPlatform(g,p){
+ const index=g.plats.indexOf(p);
+ if(index>=0){
+  g.plats.splice(index,1);
+  for(const f of g.p){
+   if(f.ground===index){f.ground=-1;f.coyote=6;f.jumps=1}
+   else if(f.ground>index)f.ground--;
+  }
+ }
+ g.extra=g.extra.filter(q=>q!==p);
+ g.shots=g.shots.filter(o=>!(o.structure===p.structure&&o.f?.i===p.owner&&o.expiresAt===p.expiresAt));
+ if(p.expireEffect)fx(g,p.x+p.w/2,p.y,p.expireEffect,p.col,p.w/2,24);
+}
 function terrain(g){
+ for(const p of [...g.extra])if(p.expiresAt!=null&&
+  (g.t>=p.expiresAt||!g.shots.some(o=>o.life>0&&o.structure===p.structure&&o.f?.i===p.owner&&o.expiresAt===p.expiresAt)))removeLinkedPlatform(g,p);
  const arena=arenas[g.stage],t=g.t,h=g.rules.hazards;
  const offset=p=>h&&p.motion?Math.sin(t*p.motion.frequency+p.motion.phase)*p.motion.amplitude:0;
  const platform=p=>({x:p.x,y:p.y+offset(p),w:p.width,tile:p.tile??arena.tile});
@@ -34,7 +51,7 @@ function terrain(g){
    g.plats.push(platform(p));
   }
  }
- g.extra=g.extra.filter(p=>--p.ttl>0);g.plats.push(...g.extra)
+ g.extra=g.extra.filter(p=>p.expiresAt!=null?(p.ttl=p.expiresAt-g.t)>0:--p.ttl>0);g.plats.push(...g.extra)
 }
 const alive=f=>!f.out&&!f.spawn;
 const enemies=(g,f)=>g.p.filter(b=>alive(b)&&b!==f&&(b.team!==f.team||g.rules.friendly));
@@ -65,7 +82,7 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null){
    if(f){f.stun=19;if(b.r.traits.counter&&reflect){const counter=b.r.traits.counter;b.boost=counter.boostFrames;harm(g,b,f,power+counter.bonusDamage,-dir,counter.lift,counter.force,'grab')}}
   }else if(barrier){
     b.barrier=0;
-    if(b.barrierTime>0){b.barrierTime=0;fx(g,b.x,b.y-b.size*.5,"mary-shield-break",b.r.col,b.size*.68,24)}
+    if(b.barrierTime>0){b.barrierTime=0;fx(g,b.x,b.y-b.size*.5,(b.r.traits.earnedBarrier?.visual??"mary")+"-shield-break",b.r.col,b.size*.68,24)}
    }
   else{b.shield-=power*2.3;b.vx+=dir*3;if(b.shield<=0){b.guard=0;b.stun=75;b.shield=25;fx(g,b.x,b.y-70,'nova','#ffe7b8',96)}}
   return false
@@ -75,7 +92,14 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null){
  if(f?.r.traits.burnFrames&&kind==='spell')b.burn=f.r.traits.burnFrames;
  b.dmg+=damage;b.peak=Math.max(b.peak,b.dmg);
  if(f){b.last=f;b.lastHit=420;f.total+=damage;f.combo=f.comboT?f.combo+1:1;f.best=Math.max(f.best,f.combo);f.comboT=50;
- charge(g,f,damage*.30);if(f.r.traits.barrierEveryHits&&++f.hitCount%f.r.traits.barrierEveryHits===0)f.barrier=1}
+ charge(g,f,damage*.30);
+ const earned=f.r.traits.earnedBarrier;
+ if(earned){
+  if(alive(f)&&damage>0&&f.team!==b.team&&!f.barrier&&++f.hitCount>=earned.hits){
+   f.hitCount=0;f.barrier=1;f.barrierTime=earned.duration;
+   fx(g,f.x,f.y-f.size*.5,earned.visual+"-shield-gain",f.r.col,f.size*.68,24)
+  }
+ }else if(f.r.traits.barrierEveryHits&&++f.hitCount%f.r.traits.barrierEveryHits===0)f.barrier=1}
  const strength=(3.7+power*.32+(b.dmg**1.1)*(.038+power*.0016))*g.rules.launch*force*(1.21-b.r.stats[2]*.036)*(b.ground>=0?(b.r.traits.groundedKnockback??1):1);
  if(b.boss<0&&!(b.r.traits.armorDamageThreshold&&b.hold&&power<b.r.traits.armorDamageThreshold)){
  if(b.cast)b.cast=null;
@@ -189,9 +213,20 @@ function unleash(g,f){
  const targets=enemies(g,f);
  f.r.ultimate.execute({g,f,d,x,y,c,targets,ultimateProjectile,ultimateBurst,areaAttack,fx,after,near,clamp,edge,endX});
 }
+function reflectShot(g,b,o){
+ if(o.ult||!o.vx||!(b.parry>0||(b.reflect>0&&canReflectProjectile(b,o))))return false;
+ if(b.r.traits.restrictedReflection&&b.reflect>0&&canReflectProjectile(b,o))fx(g,o.x,o.y,'mary-reflect',b.r.col,75,20);
+ o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');
+ if(b.r.traits.counter)b.boost=b.r.traits.counter.boostFrames;
+ return true
+}
+function projectileTouches(o,b){
+ return !o.hit.has(b)&&!b.ifr&&!b.dodge&&Math.abs(o.x-b.x)<=o.size+b.size*.19&&Math.abs(o.y-b.y+b.size*.48)<=o.size+b.size*.4
+}
 function shots(g){
  const {floorY}=stageBounds(g);
- const blockers=g.shots.filter(o=>o.life>0&&o.wall&&o.blockRadius);
+ const blockers=g.shots.filter(o=>o.life>0&&o.wall&&o.blockRadius&&(o.expiresAt==null||g.t<o.expiresAt));
+ const blocks=(wall,o)=>wall.f!==o.f&&(!wall.blockHostileOnly||!!(o.f&&wall.f&&o.f.team!==wall.f.team&&!o.structure&&!o.protected));
  // Test the projectile's swept path before fighter contact. This makes a wall work
  // regardless of shot creation order and prevents a fast shot tunneling through it.
  const intersects=(wall,x0,y0,x1,y1)=>{
@@ -202,18 +237,37 @@ function shots(g){
  for(const o of g.shots){
   if(o.life<=0)continue;
   const oldX=o.x,oldY=o.y;
-  o.age++;o.life--;
+  o.age++;if(o.expiresAt!=null)o.life=o.expiresAt-g.t;else o.life--;
+  if(o.expiresAt!=null&&o.life<=0)continue;
   o.vy+=o.gravity||0;o.x+=o.vx;o.y+=o.vy;
   if(o.trap&&o.age>37)o.vx=0;
   if(o.bounce&&o.y>floorY-18){o.vy=-Math.max(5,Math.abs(o.vy));o.y=floorY-21}
-  if(!o.ult&&!o.wall&&blockers.some(w=>w.life>0&&w.f!==o.f&&intersects(w,oldX,oldY,o.x,o.y))){
+  if(!o.ult&&!o.wall&&blockers.some(w=>w.life>0&&blocks(w,o)&&intersects(w,oldX,oldY,o.x,o.y))){
    if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
    o.life=0;continue
   }
+  if(o.trapArmFrames){
+   // Deployment is harmless. Once armed, only an enemy within the
+   // circular trigger can consume it, and each enemy receives one burst.
+   if(o.age<o.trapArmFrames){
+    // Harmless while deploying, but still reflectable by an eligible counter.
+    for(const b of enemies(g,o.f))if(projectileTouches(o,b)&&reflectShot(g,b,o))break;
+    continue
+   }
+   o.vx=o.vy=0;
+   const targets=g.p.filter(b=>alive(b)&&o.f&&b.team!==o.f.team);
+   const distance=b=>Math.hypot(b.x-o.x,b.y-b.size*.5-o.y);
+   if(targets.some(b=>!b.ifr&&!b.dodge&&!b.ultTime&&distance(b)<=o.triggerRadius)){
+    o.life=0;fx(g,o.x,o.y,o.detonationEffect,o.col,o.explosionRadius,24);
+    sound('blast');
+    for(const b of targets)if(distance(b)<=o.explosionRadius)harm(g,o.f,b,o.power,Math.sign(b.x-o.x)||1,.7,o.force??1,'spell',o);
+   }
+   continue;
+  }
   if(o.wall&&!o.blockRadius)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
   for(const b of o.f?enemies(g,o.f):g.p.filter(alive)){
-   if(o.hit.has(b)||b.ifr||b.dodge||Math.abs(o.x-b.x)>o.size+b.size*.19||Math.abs(o.y-b.y+b.size*.48)>o.size+b.size*.4)continue;
-   if(!o.ult&&(b.parry>0||(b.reflect>0&&canReflectProjectile(b,o)))&&o.vx){if(b.r.traits.restrictedReflection&&b.reflect>0&&canReflectProjectile(b,o))fx(g,o.x,o.y,'mary-reflect',b.r.col,75,20);o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');if(b.r.traits.counter)b.boost=b.r.traits.counter.boostFrames;break}
+   if(!projectileTouches(o,b)||(o.platformTop!=null&&b.y<=o.platformTop+2))continue;
+   if(reflectShot(g,b,o))break;
    o.hit.add(b);
    let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell',o);
    if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
@@ -401,6 +455,7 @@ function world(g){
 }
 function knockout(g,f){
  if(f.cast)f.cast=null;
+ if(f.r.traits.earnedBarrier){f.hitCount=0;f.barrier=0;f.barrierTime=0}
  let a=f.lastHit>0?f.last:null;
  f.falls++;if(a&&a.team!==f.team){a.kos++;a.score+=1;charge(g,a,8);if(f.ultHit===a&&++a.ultKOs>=3)a.triple=true}else f.score--;
  sound('ko');g.shake=13;g.flash=9;
@@ -440,7 +495,7 @@ function step(g,input){
  for(let k of ['stun','ifr','drop','parry','blink','burn','cool','pose','badge','reflect','dodge','boost','wall','ultTime','lastHit','comboT','chainT','coyote'])if(f[k]>0)f[k]--;
  if(f.intercessionCooldown>0)f.intercessionCooldown--;
  if(f.barrierTime>0&&--f.barrierTime===0){
-  if(f.barrier){f.barrier=0;fx(g,f.x,f.y-f.size*.5,"mary-shield-fade",f.r.col,f.size*.68,18)}
+  if(f.barrier){f.barrier=0;fx(g,f.x,f.y-f.size*.5,(f.r.traits.earnedBarrier?.visual??"mary")+"-shield-fade",f.r.col,f.size*.68,18)}
  }
  if(f.burn>0)f.dmg+=.05;
  if(!f.guard)f.shield=Math.min(100,f.shield+.36);

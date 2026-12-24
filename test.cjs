@@ -216,6 +216,81 @@ console.log('Jesus: ratings, startup, travel, animation effects, counter protect
  attack(g,f,'grab',0,0);assert.equal(f.attack.power,11);assert.equal(f.attack.reach,75);assert.equal(f.attack.start,5);
 }
 console.log('Mary: ratings, stars, mantle reflection and exclusions, Grace, ascent, Intercession, Magnificat, and melee passed.');
+
+{
+ const mk=(ids=[3,7],opts={})=>{const g=makeMatch(0,1,ids,ids.map(()=>0),{...baseRules,hazards:0,items:0,...opts});g.intro=0;return g};
+ const tick=g=>step(g,g.p.map(()=>({})));
+ const advance=(g,n)=>{for(let i=0;i<n;i++)tick(g)};
+ const close=(a,b)=>assert(Math.abs(a-b)<1e-8,a+' != '+b);
+ const release=(g,f,x,y)=>{special(g,f,x,y);const e=g.events.pop();assert(e);e.fn()};
+ let g=mk(),[f,b]=g.p;
+ assert.deepEqual(f.r.stats,[6,4,7,8,5,8]);assert.equal(f.size,118);
+ special(g,f,0,0);assert.equal(f.cool,42);assert.equal(f.cast.duration,7);
+ advance(g,6);assert.equal(g.shots.length,0);tick(g);let o=g.shots[0];
+ assert.equal(o.power,15);assert.equal(o.size,46);assert.equal(o.vx,12);assert.equal(o.age+o.life,40);assert.equal(o.vx*(o.age+o.life),480);assert.equal(o.force,1.12);
+ for(const [x,y] of [[0,0],[1,0],[0,1]]){
+  g=mk();[f,b]=g.p;special(g,f,x,y);harm(g,b,f,10,-1);g.stop=0;advance(g,10);assert.equal(g.shots.length,0);assert.equal(g.extra.length,0);
+ }
+ // Trap travel, arming, exact circular trigger and explosion boundaries.
+ g=mk([3,7,0,1]);[f,b]=g.p;special(g,f,1,0);assert.equal(f.cool,48);assert.equal(f.cast.duration,6);
+ advance(g,5);assert.equal(g.shots.length,0);tick(g);o=g.shots[0];const launchX=o.x-o.vx;
+ for(const q of g.p.slice(1)){q.x=launchX+179;q.y=o.y+q.size*.5}
+ for(let i=1;i<39;i++)shots(g);
+ assert.equal(o.age,39);close(o.x-launchX,175.5);assert(g.p.slice(1).every(q=>q.dmg===0));
+ for(const q of g.p.slice(1))q.x=launchX+180+56;
+ shots(g);assert.equal(o.age,40);assert.equal(o.vx,0);close(o.x-launchX,180);assert.equal(o.life,140);assert.equal(o.triggerRadius,55);assert.equal(o.explosionRadius,90);
+ b.x=o.x+55;g.p[2].x=o.x+90;g.p[3].x=o.x+90.01;
+ shots(g);assert(!g.shots.includes(o));close(b.dmg,12*1.002);close(g.p[2].dmg,12*1.002);assert.equal(g.p[3].dmg,0);assert.equal(f.hitCount,2);assert(g.fx.some(e=>e.kind==='abraham-trap-burst'&&e.size===90));
+ g=mk([3,7,0,1],{team:1,friendly:1});f=g.p[0];release(g,f,1,0);o=g.shots[0];
+ for(const q of g.p.slice(1)){q.x=1200;q.y=o.y+q.size*.5}
+ for(let i=0;i<40;i++)shots(g);
+ g.p[2].x=o.x;shots(g);assert(g.shots.includes(o));g.p[1].x=o.x+54;shots(g);assert.equal(g.p[2].dmg,0);assert(g.p[1].dmg>0);
+ g=mk([3,3]);[f,b]=g.p;release(g,f,1,0);const oldest=g.shots[0];release(g,f,1,0);const second=g.shots[1];release(g,b,-1,0);release(g,f,1,0);
+ assert.equal(g.shots.filter(o=>o.f===f).length,2);assert.equal(g.shots.filter(o=>o.f===b).length,1);assert(!g.shots.includes(oldest));assert(g.shots.includes(second));
+ g=mk();f=g.p[0];release(g,f,1,0);o=g.shots[0];for(let i=0;i<179;i++)shots(g);assert.equal(o.life,1);shots(g);assert.equal(g.shots.length,0);
+ // Recovery preserves speed and height.
+ g=mk();[f,b]=g.p;b.x=f.x+60;special(g,f,1,-1);close(f.vy,-21.35);assert.equal(f.vx,8);assert.equal(f.cool,38);assert(f.recover);close(b.dmg,9*1.002);assert.equal(f.r.recovery.burstForce,.9);assert(g.fx.some(e=>e.kind==='nova'&&e.size===105));
+ // Altar startup, alignment, synchronized expiry and replacement.
+ g=mk();[f,b]=g.p;special(g,f,0,1);assert.equal(f.cool,84);assert.equal(f.cast.duration,9);
+ advance(g,8);assert.equal(g.extra.length,0);tick(g);let p=g.extra[0],wall=g.shots[0];
+ assert.equal(p.w,136);assert.equal(p.ttl,180);assert.equal(wall.life,180);close(p.y,f.y-77);close(p.x+p.w/2,wall.x);assert.equal(wall.power,8);assert.equal(wall.force,.75);assert.equal(wall.blockRadius,60);
+ b.x=wall.x;b.y=p.y;b.ground=g.plats.indexOf(p);shots(g);assert.equal(b.dmg,0);
+ f.x+=120;release(g,f,0,1);assert.equal(g.extra.length,1);assert.equal(g.shots.length,1);assert(!g.plats.includes(p));assert.equal(b.ground,-1);assert(g.fx.some(e=>e.kind==='abraham-altar-crumble'));
+ p=g.extra[0];wall=g.shots[0];b.x=wall.x;b.y=wall.y+b.size*.5;shots(g);close(b.dmg,8*1.002);
+ g=mk([3,3]);release(g,g.p[0],0,1);release(g,g.p[1],0,1);assert.equal(g.extra.length,2);assert.equal(g.shots.length,2);
+ g=mk();f=g.p[0];release(g,f,0,1);p=g.extra[0];wall=g.shots[0];
+ for(let i=0;i<179;i++){g.t++;terrain(g);shots(g);assert.equal(p.ttl,wall.life)}
+ assert.equal(p.ttl,1);g.t++;terrain(g);shots(g);assert.equal(g.extra.length,0);assert.equal(g.shots.length,0);assert(!g.plats.includes(p));
+ // Swept blocking before fighter contact; hostile ordinary projectiles only.
+ g=mk([3,7,0,1],{team:1,friendly:1});f=g.p[0];release(g,f,0,1);wall=g.shots[0];
+ for(const q of g.p){q.x=1250;q.y=100}
+ const add=(owner,opts={})=>shoot(g,owner,'fire',wall.x+180,wall.y,-360,0,8,15,10,opts);
+ const hostile=add(g.p[1]),friendly=add(g.p[2]),neutral=add(null),ult=add(g.p[1],{ult:true,pierce:true}),protectedShot=add(g.p[1],{protected:true});
+ shots(g);assert(!g.shots.includes(hostile));for(const shot of [friendly,neutral,ult,protectedShot])assert(g.shots.includes(shot));
+ // Covenant counts enemy damage only, never stacks, and expires or resets.
+ const earn=g=>{const [f,b]=g.p;for(let i=0;i<3;i++){b.ifr=0;harm(g,f,b,6,1)}assert.equal(f.hitCount,0);assert.equal(f.barrier,1);assert.equal(f.barrierTime,240)};
+ g=mk();[f,b]=g.p;harm(g,f,b,6,1);assert.equal(f.hitCount,1);assert(!harm(g,f,b,6,1));assert.equal(f.hitCount,1);b.ifr=0;b.guard=1;assert(!harm(g,f,b,6,1));assert.equal(f.hitCount,1);
+ g=mk([3,7,0,1],{team:1,friendly:1});f=g.p[0];harm(g,f,g.p[2],6,1);assert.equal(f.hitCount,0);
+ g=mk();[f,b]=g.p;earn(g);assert(g.fx.some(e=>e.kind==='abraham-shield-gain'));b.ifr=0;harm(g,f,b,6,1);assert.equal(f.hitCount,0);assert.equal(f.barrierTime,240);
+ assert(!harm(g,b,f,12,-1));assert.equal(f.dmg,0);assert.equal(f.barrier,0);assert.equal(f.barrierTime,0);assert(g.fx.some(e=>e.kind==='abraham-shield-break'));
+ for(const kind of ['grab','ult']){g=mk();[f,b]=g.p;earn(g);assert(harm(g,b,f,12,-1,.58,1,kind));assert.equal(f.barrier,1)}
+ g=mk();[f,b]=g.p;earn(g);const {floorY}=stageBounds(g);Object.assign(b,{x:1020,y:floorY,ground:0,stun:0,vx:0,vy:0});g.stop=0;advance(g,239);assert.equal(f.barrierTime,1);tick(g);assert.equal(f.barrier,0);assert.equal(f.barrierTime,0);assert(g.fx.some(e=>e.kind==='abraham-shield-fade'));
+ g=mk();[f,b]=g.p;harm(g,f,b,6,1);assert.equal(f.hitCount,1);knockout(g,f);assert.equal(f.hitCount,0);assert.equal(f.barrier,0);
+ // Ultimate cinematic, lane warning and staggered projectile timing.
+ for(const stage of [0,3,8]){
+  g=makeMatch(0,stage,[3,7],[0,0],{...baseRules,hazards:0});g.intro=0;[f,b]=g.p;b.ifr=1000;
+  ultimate(g,f);assert.equal(g.cin.t,90);assert.equal(f.ultTime,62);advance(g,89);assert.equal(g.shots.length,0);tick(g);
+  assert.equal(g.cin,null);const markers=g.fx.filter(e=>e.kind.startsWith('abraham-warning'));assert.equal(markers.length,12);
+  const bounds=stageBounds(g);assert(markers.every(e=>e.x>bounds.edge&&e.x<bounds.endX&&e.size===50));assert.equal(new Set(markers.map(e=>e.x)).size,12);
+  assert.deepEqual(g.events.map(e=>e.delay),[20,36]);advance(g,19);assert.equal(g.shots.length,0);tick(g);assert.equal(g.shots.length,6);
+  for(const o of g.shots){assert.equal(o.power,20);assert.equal(o.vx,0);assert.equal(o.vy,18);assert.equal(o.size,50);assert.equal(o.age+o.life,48);assert.equal(o.force,1.24);assert(o.ult&&o.pierce)}
+  advance(g,15);assert.equal(g.shots.length,6);tick(g);assert.equal(g.shots.length,12);assert.deepEqual(g.shots.map(o=>o.x),markers.map(e=>e.x));
+ }
+ g=mk();f=g.p[0];for(const power of [6,8,10]){attack(g,f,'light',0,0);assert.equal(f.attack.power,power);assert.equal(f.attack.reach,100);assert.equal(f.attack.start,3)}
+ attack(g,f,'heavy',0,0,56);close(f.attack.power,21.84);assert.equal(f.attack.reach,129);assert.equal(f.attack.start,9);
+ attack(g,f,'grab',0,0);assert.equal(f.attack.power,11);assert.equal(f.attack.reach,75);assert.equal(f.attack.start,5);
+}
+console.log('Abraham: ram, trap arming and limits, recovery, linked altar, Covenant, ultimate lanes and melee passed.');
 console.log('Fighter registry and editable projectile values passed.');
 for(const r of roster){
  for(let m=0;m<4;m++){

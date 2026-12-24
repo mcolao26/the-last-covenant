@@ -95,6 +95,31 @@ function runMenus(root){
   Net.room=null;Net.self=null;
   console.log('Mary effects and 16 alternating running sprite paths passed host-to-guest rendering checks.');
  }
+
+ {
+  const mk=()=>{const g=makeMatch(0,1,[3,7],[0,0],{...baseRules,hazards:0});g.intro=0;return g};
+  Net.self='b';Net.room={lineup:[{id:'a',name:'Abraham',skin:0},{id:'b',name:'Guest',skin:0}]};
+  const roundtrip=g=>unpack(JSON.parse(JSON.stringify(pack(g))));
+  for(const [x,y,visual,duration] of [[0,0,'abraham-ram',7],[1,0,'abraham-trap',6],[0,1,'abraham-altar-wall',9]]){
+   const g=mk(),f=g.p[0];special(g,f,x,y);let guest=roundtrip(g);assert.equal(guest.p[0].cast.duration,duration);draw(guest);
+   g.events[0].fn();guest=roundtrip(g);assert.equal(guest.shots[0].visual,visual);draw(guest);
+   if(x){g.shots[0].age=40;guest=roundtrip(g);assert.equal(guest.shots[0].trapArmFrames,40);assert.equal(guest.shots[0].triggerRadius,55);draw(guest)}
+   if(y){assert(guest.plats.some(p=>p.visual==='abraham-altar'&&p.ttl===180));draw(guest);removeLinkedPlatform(g,g.extra[0]);draw(roundtrip(g))}
+  }
+  let g=mk(),f=g.p[0],b=g.p[1];special(g,f,0,-1);draw(roundtrip(g));
+  g=mk();[f,b]=g.p;
+  harm(g,f,b,6,1);let guest=roundtrip(g);assert.equal(guest.p[0].hitCount,1);draw(guest);
+  for(let i=0;i<2;i++){b.ifr=0;harm(g,f,b,6,1)}
+  guest=roundtrip(g);assert.equal(guest.p[0].barrierTime,240);draw(guest);
+  harm(g,b,f,6,-1);guest=roundtrip(g);assert(guest.fx.some(e=>e.kind==='abraham-shield-break'));draw(guest);
+  g=mk();f=g.p[0];for(let j=0;j<3;j++){attack(g,f,'light',0,j-1);f.attack.age=4;draw(roundtrip(g))}
+  for(const type of ['heavy','grab']){attack(g,f,type,0,0,56);f.attack.age=10;draw(roundtrip(g))}
+  g=mk();f=g.p[0];ultimate(g,f);g.cin.t=45;draw(roundtrip(g));g.cin=null;unleash(g,f);
+  guest=roundtrip(g);assert.equal(guest.fx.filter(o=>o.kind.startsWith('abraham-warning')).length,12);draw(guest);
+  g.events[0].fn();g.events[1].fn();guest=roundtrip(g);assert.equal(guest.shots.length,12);assert(guest.shots.every(o=>o.visual==='abraham-rain-star'));draw(guest);
+  Net.room=null;Net.self=null;
+  console.log('Abraham cast, trap, altar, passive and ultimate render snapshots passed.');
+ }
  draw=()=>{};
  const samples=[];
  const snap=(label,expected)=>{
