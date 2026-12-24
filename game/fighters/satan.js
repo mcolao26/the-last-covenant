@@ -11,52 +11,66 @@ defineFighter({
   col: "#ff506a",
   ref: "Revelation 12",
   bio: "The dragon battles Michael in heaven. Teleports and bursts of flame keep opponents guessing.",
-  passive: "Dark Pursuit",
-  perk: "Hit a stunned opponent to gain extra charge.",
-  traits: { stunnedHitCharge: 4 },
-  ai: { ranged: false, counterSpecial: false, grabProbability: 0.12 },
-  meleeSound: "swing",
-  recovery: { baseLift: 17.3, liftPerRating: 0.81, horizontalSpeed: 8, burstRadius: 89, burstDamage: 10 },
-  specials: {
-    neutral: {
-      name: "Serpent Fang",
-      cooldown: 34,
-      execute({ f, d, projectile }) {
-        projectile({kind: 1, speed: 12, damage: 12, size: 53, verticalSpeed: 0, lifetime: 17});f.vx=d*12;
+  passive:"Dark Pursuit",
+  perk:"Close hits with normals or Serpent Fang against stunned opponents grant five extra meter. Rearms after one second.",
+  visualStyle:'satan',
+  traits:{normalHit:satanPursuit,onKO(g,f){f.pursuitUntil=0}},
+  ai:{ranged:false,counterSpecial:false,grabProbability:.12},
+  meleeSound:'swing',
+  recovery:{baseLift:18,liftPerRating:0,horizontalSpeed:10,burstRadius:76,burstDamage:8,burstForce:.95},
+  specials:{
+    neutral:{
+      name:"Serpent Fang",startup:5,cooldown:32,poseFrames:22,visual:true,
+      execute({f,d,projectile}){
+        projectile({kind:1,speed:13,damage:13,size:45,lifetime:15,
+          options:{force:1.04,visual:'satan-fang',onHit:satanPursuit}});
+        f.vx=d*13;
       }
     },
-    side: {
-      name: "Shadow Step",
-      cooldown: 34,
-      execute({ g, f, x, d, a, b, areaAttack, fx }) {
-        fx(g,a,b,'echo',f.r.col,f.size,38,d,f.id);f.x+=d*163;f.ifr=14;areaAttack({x: f.x, y: b, radius: 94, damage: 13});
+    side:{
+      name:"Shadow Step",startup:9,cooldown:46,poseFrames:25,visual:true,
+      execute({g,f,a,b,d,areaAttack,fx}){
+        fx(g,a,b,'satan-shadow',f.r.col,f.size,20,d);
+        f.x=clamp(a+d*116,-32,1472);
+        areaAttack({x:f.x,y:b,radius:71,damage:14,force:1.13});
+        fx(g,f.x,b,'satan-slash',f.r.col,71,18,d);
       }
     },
-    up: {
-      name: "Dark Flight",
-      cooldown: 34,
-      execute({ g, f, a, b, fx }) {
-        fx(g,a,b,'nova',f.r.col,88);f.y-=88;f.vy=-15;f.ifr=12;
+    up:{
+      name:"Dark Flight",cooldown:44,
+      execute({g,f,a,b,x,d,fx}){
+        f.y-=48;f.vx=10*(x||d);
+        fx(g,a,b,'satan-shadow',f.r.col,76,20,d);
       }
     },
-    down: {
-      name: "Hellfire",
-      cooldown: 34,
-      execute({ x, a, b, spawnProjectile }) {
-        for(let j of [-1,1])spawnProjectile({kind: 'fire', x: a, y: b+16, vx: 6*j, vy: 0, damage: 12, size: 40, lifetime: 42});
+    down:{
+      name:"Hellfire",startup:10,cooldown:42,poseFrames:26,visual:true,
+      execute({g,f,a,d,spawnProjectile}){
+        replaceNativeShots(g,f,'satan-hellfire');
+        spawnProjectile({kind:'fire',x:a+d*34,y:f.y-22,vx:9*d,vy:0,damage:13,size:37,lifetime:36,
+          options:{force:1.07,native:'satan-hellfire',visual:'satan-hellfire'}});
       }
     }
   },
-  ultimate: {
-    name: "The Great Dragon",
-    description: "Take dragon form and breathe a torrent of fire.",
-    duration: 74,
-    cooldown: 76,
-    poseFrames: 70,
-    cinematicFrames: 56,
-    sound: "fire",
-    execute({ g, d, x, y, c, ultimateProjectile, fx, after }) {
-      fx(g,x,y-50,'dragon',c,395,67,d);for(let i=0;i<9;i++)after(g,i*6+1,()=>ultimateProjectile({kind: 'fire', x: x+76*d, y: y-75, vx: d*16, vy: Math.sin(i*1.7)*4+1, size: 75, damage: 13, lifetime: 55, force: 1.37}));
+  ultimate:{
+    name:"The Great Dragon",description:"Take dragon form and breathe down a marked forward lane.",
+    duration:74,cooldown:76,poseFrames:70,cinematicFrames:56,sound:'fire',cancelOnKO:true,
+    execute({g,d,x,y,c,ultimateProjectile,fx,after}){
+      const group=hitGroup(3),sx=x+d*70,sy=y-52;
+      fx(g,x,y-50,'satan-dragon',c,395,67,d);
+      fx(g,sx,sy,'satan-warning',c,147,14,d,{length:731});
+      for(const [index,vy] of [-2,0,2,0,-2].entries()){
+        after(g,14+index*8,()=>ultimateProjectile({kind:'fire',x:sx,y:sy,vx:d*17,vy,size:61,damage:15,
+          lifetime:43,force:1.18,group,visual:'satan-breath'}));
+      }
     }
   }
 });
+
+function satanPursuit(g,f,b,{wasStunned,projectile}){
+  if(!wasStunned||b.boss>=0||projectile?.reflected||(f.pursuitUntil??0)>g.t)return;
+  if(Math.hypot(f.x-b.x,(f.y-f.size*.5-b.y+b.size*.5)*.8)>190)return;
+  f.pursuitUntil=g.t+60;
+  charge(g,f,5);
+  fx(g,b.x,b.y-b.size*.5,'satan-pursuit',f.r.col,47,20,f.face);
+}

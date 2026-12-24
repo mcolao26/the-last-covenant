@@ -120,7 +120,7 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,optio
  const hitPower=power+(reward?.bonusDamage??0);
  if(reward){f.favor=0;force=reward.rewardForce??force}
  let damage=hitPower*g.rules.damage*(f?(.81+f.r.stats[0]*.032)*(f.boost>0?1.26:1):1)*(reward?.rewardMultiplier??1);
- if(f?.r.traits.stunnedHitCharge&&b.stun>0)charge(g,f,f.r.traits.stunnedHitCharge);
+ const wasStunned=b.stun>0;
  if(hostile&&kind==='spell'&&f.r.traits.burn){
   const burn=f.r.traits.burn;
   b.burn=burn.frames;b.burnStart=g.t;b.burnDamage=burn.damage;
@@ -153,7 +153,7 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,optio
  if(strength>23&&b.lives===1&&b.boss<0){g.slow=16;g.focus=[b.x,b.y-60];g.flash=6}
  if(ultimate)b.ultHit=f;
  else b.ultHit=null;
- if(hostile)options.onHit?.(g,f,b,{armored,kind,projectile});
+ if(hostile)options.onHit?.(g,f,b,{armored,kind,projectile,wasStunned});
  return true
 }
 function blast(g,f,x,y,r,p,force=1,up=.7,kind='spell',options={}){

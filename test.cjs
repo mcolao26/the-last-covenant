@@ -5,6 +5,28 @@ const ctx=vm.createContext({assert,console,sound(){},music(){},rnd:()=>((seed=Ma
 require('./scripts/load-combat.cjs')(ctx);
 vm.runInContext(`
 {
+ const g=makeMatch(0,1,[15,7],[0,0],{...baseRules,hazards:0});
+ const [f,b]=g.p;
+ assert.deepEqual([...f.r.stats],[8,9,5,7,8,8]);
+ f.x=600;b.x=712;b.stun=10;
+ harm(g,f,b,6,1,.61,.84,'light',null,{onHit:f.r.traits.normalHit});
+ assert(Math.abs(f.meter-(5+b.dmg*.30))<1e-9);assert.equal(f.pursuitUntil,60);
+ b.ifr=0;harm(g,f,b,6,1,.61,.84,'light',null,{onHit:f.r.traits.normalHit});
+ assert(Math.abs(f.meter-(5+b.dmg*.30))<1e-9);
+ special(g,f,1,0);f.x=660;g.events.shift().fn();assert.equal(f.x,776);assert.equal(f.ifr,0);
+ const y=f.y;special(g,f,0,-1);assert.equal(f.y,y-48);assert.equal(f.vy,-18);assert.equal(f.vx,10);
+ for(let i=0;i<2;i++){special(g,f,0,1);g.events.shift().fn()}
+ assert.equal(g.shots.length,1);assert.equal(g.shots[0].vx*g.shots[0].life,324);
+ ultimate(g,f);g.cin=null;unleash(g,f);
+ assert.deepEqual(g.events.map(e=>e.delay),[14,22,30,38,46]);
+ for(const e of g.events)e.fn();
+ assert.equal(g.shots.filter(o=>o.ult).length,5);
+ assert.equal(g.shots.at(-1).group.limit,3);
+ knockout(g,f);assert.equal(f.pursuitUntil,0);
+}
+`,ctx);
+vm.runInContext(`
+{
  const g=makeMatch(0,1,[14,7],[0,0],{...baseRules,hazards:0});
  const [f,b]=g.p;
  assert.deepEqual([...f.r.stats],[8,8,5,6,10,6]);assert.equal(f.r.traits.maxJumps,3);
