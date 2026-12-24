@@ -2,18 +2,9 @@
 // Keep roster IDs stable for sprites, boss kits, saves and online play.
 const roster = fighterDefinitions;
 if (roster.length !== 16 || Array.from(roster).some(r => !r)) throw new Error('Incomplete fighter roster');
-const arenas=[
-['Red Sea Crossing','Exodus 14:19–29','A night wind opens a dry path between walls of water. At daybreak the sea returns.','Surges push fighters toward center stage.',0,[[334,428,227],[880,428,227],[608,294,224]]],
-['Valley of Elah','1 Samuel 17:1–51','Two armies hold the hills above the valley where David selects five stones from the streambed.','Wide, steady ground. No hazards.',1,[[462,414,516]]],
-['Tower of Babel','Genesis 11:1–9','Builders on the plain of Shinar use fired brick and bitumen. Work stops as their speech divides.','The outer scaffolds rise and fall.',2,[[260,451,206],[574,328,290],[974,451,206]]],
-['Sea of Galilee','Mark 4:35–41','A night crossing turns perilous as waves break over the fishing boat, then the water falls calm.','The boats bob in the swell.',3,[[395,397,245],[814,446,240]]],
-['Walls of Jericho','Joshua 6:1–20','Seven priests carry ram’s horns. On the seventh day the shout comes and the wall falls.','After seven signals the upper walls fall away.',2,[[286,397,225],[598,397,245],[929,397,225]]],
-['Mount Sinai','Exodus 19:16–20','Fire and smoke cover the mountain. Thunder rolls as the horn grows louder above the camp.','Lightning strikes marked ground.',5,[[300,420,212],[641,253,188],[868,426,282]]],
-['Mount Carmel','1 Kings 18:20–45','Fire consumes the offering on the twelve stones. A small cloud rises and rain follows.','Flames erupt at the altar.',1,[[240,436,265],[924,436,264]]],
-['Noah’s Ark','Genesis 6–8','A wooden ark bears Noah’s household and the animals above the flooded earth.','Heavy waves wash over the deck.',3,[[534,421,372],[280,282,211],[940,282,211]]],
-['Garden of Eden','Genesis 2–3','A river flows out from the garden where the tree of life and the tree of knowledge grow.','Vines grow into temporary pathways.',4,[[305,408,269],[865,408,269],[595,270,250]]],
-['The Lions’ Den','Daniel 6','A stone seals the den. Daniel survives the night unharmed and answers the king at dawn.','Lions pounce across the lower level.',5,[[259,448,273],[697,354,272],[1040,484,190]]]
-].map(([name,ref,bio,hazard,tile,ledges],id)=>({id,name,ref,bio,hazard,tile,ledges}));
+// Stable IDs keep stage artwork, saves, boss encounters and online play compatible.
+const arenas = arenaDefinitions;
+if (arenas.length !== 10 || Array.from(arenas).some(a => !a)) throw new Error('Incomplete arena roster');
 const bosses=['Leviathan','Behemoth','The Great Dragon','The Four Horsemen'],bossArena=[0,1,5,4],bossKit=[9,7,15,13];
 const modes=['Battle','Arcade','Survival','Boss Battles','Training','Archives','Settings'];
 const colors=['#5ad8ff','#ff665e','#83eb91','#e6a0ff'];

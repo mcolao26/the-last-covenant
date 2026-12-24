@@ -3,7 +3,7 @@ const canvas=document.querySelector('#field'),ct=canvas.getContext('2d',{alpha:f
 const TAU=Math.PI*2,art={};
 function loadImage(k){if(!art[k]){let a=art[k]=new Image();a.src='art/'+k+'.webp'}return art[k]}
 function img(k,...args){let a=loadImage(k);if(a.tagName==='CANVAS'||a.complete&&a.naturalWidth)ct.drawImage(a,...args)}
-function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>'a'+a.id)].forEach(loadImage)}
+function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>a.background)].forEach(loadImage)}
 function textAt(s,x,y,n=20,c='#ffffff',font='700 '+n+'px Jost',align='center'){
  ct.textAlign=align;ct.textBaseline='middle';ct.font=font;ct.fillStyle=c;ct.fillText(s,x,y)
 }
@@ -42,20 +42,22 @@ function prop(k,x,y,w,h,d=1,angle=0){
 }
 const platY=[127,365,605,849,1080,1340];
 function stagePaint(g){
- let s=g.stage,t=prefs.motion?g.t:0; 
+ const arena=arenas[g.stage],ambient=arena.ambience;
+ let t=prefs.motion?g.t:0; 
  let gap=8+Math.cos(t*.004)*5;
  box(-100,-100,1640,1010,'#233349');
- img('a'+s,-gap,-gap*.5625,1440+gap*2,810+gap*1.125);
+ img(arena.background,-gap,-gap*.5625,1440+gap*2,810+gap*1.125);
  let grad=ct.createLinearGradient(0,0,0,810);
  grad.addColorStop(0,'#02091371');grad.addColorStop(.28,'#04122504');grad.addColorStop(.64,'#07132520');grad.addColorStop(1,'#020814e8');box(0,0,1440,810,grad);
  if(prefs.motion){
- const rain=s===3&&g.t%1400<953||s===6&&g.t%1300>810;
+ const r=ambient.rain,phase=r?g.t%r.cycle:0;
+ const rain=r&&phase>=r.from&&phase<r.to;
  for(let i=0;i<(rain?100:49);i++){
  let x=(i*239.8+t*(.13+i%5*.23))%1460-8,y=792-((i*80.32+t*(.315+i%4*.23))%800);
  if(rain){y=(i*151+t*11)%810;line(x,y,x-7,y+19,'#d7f4ff55',1.6)}
- else circle(x,y,i%3+.55,s===5?'#ffb35f9d':s===0||s===3?'#c5fcff99':'#ffe68a94')
+ else circle(x,y,i%3+.55,ambient.particleColor)
  }
- if(s===3&&g.t%1400>=953)box(0,0,1440,810,'#ffbe6b1d');
+ if(ambient.clearTint&&!rain)box(0,0,1440,810,ambient.clearTint);
  }
  for(let i=0;i<g.plats.length;i++){
  const p=g.plats[i],k=p.tile,h=i===0?170:Math.min(p.w*.211,57),w=p.w;

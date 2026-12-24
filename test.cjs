@@ -67,6 +67,35 @@ for(let i=0;i<4;i++){
  let b=g.p[1];b.dmg=345;b.lives=1;g.stop=0;g.cin=null;g.slow=0;once(g);assert(g.finish&&g.finish.won,'boss '+i);
 }
 console.log('All four boss encounters and boss HP win condition passed.');
+assert.equal(arenas.length,10);
+for(const [i,a] of arenas.entries()){
+ assert.equal(a.id,i);
+ const g=makeMatch(0,i,[0,1],[0,0],{...baseRules,hazards:0});
+ assert.equal(g.plats[0].w,a.floor.width);
+ assert.equal(g.plats.length,1+a.platforms.length);
+ g.t=3000;terrain(g);world(g);
+ assert.equal(g.plats.length,1+a.platforms.length);assert.equal(g.warn,null);assert.equal(g.shots.length,0);
+}
+{
+ const mk=id=>makeMatch(0,id,[0,1],[0,0],{...baseRules,hazards:1,items:0});
+ let g=mk(0),a=arenas[0],h=a.hazards.warning;
+ g.t=h.trigger;world(g);assert.equal(g.warn.until,h.trigger+h.duration);
+ g.t=g.warn.until;world(g);assert.equal(g.shots.length,2);
+ assert.deepEqual(g.shots.map(o=>o.power),h.projectiles.map(p=>p.damage));
+ const original=h.projectiles[0].damage;
+ try {
+  h.projectiles[0].damage=22;
+  g=mk(0);g.t=h.trigger;world(g);g.t=g.warn.until;world(g);assert.equal(g.shots[0].power,22);
+ } finally {h.projectiles[0].damage=original}
+ const base=a.floor.width;
+ try {a.floor.width=900;g=mk(0);assert.equal(g.plats[0].w,900);assert.equal(stageBounds(g).endX,a.floor.x+900)}
+ finally {a.floor.width=base}
+ g=mk(4);g.t=arenas[4].hazards.collapse.at;terrain(g);world(g);assert.equal(g.plats.length,1);assert.equal(g.callout,'The walls fall!');
+ g=mk(8);g.t=0;terrain(g);assert.equal(g.plats.length,3);
+ g.t=330;terrain(g);assert.equal(g.plats.length,4);
+ g=mk(3);const y=g.plats[0].y;g.t=30;terrain(g);assert.notEqual(y,g.plats[0].y);
+}
+console.log('Arena registry, editable hazard damage and geometry, hazard toggles, collapse, moving and disappearing platforms passed.');
 for(let i=0;i<10;i++){
  let g=makeMatch(0,i,[i,i+1,(i+9)%16,(i+4)%16],[3,5,7,4],{...baseRules,items:1,time:2,team:i%3});
  for(let j=0;j<18000&&!g.finish;j++)once(g,cpu(g,g.p[0]));

@@ -1,33 +1,37 @@
 'use strict';
 // Simulation units are 1/60 second. All damage and collision decisions live here.
 const clamp=(n,min,max)=>Math.max(min,Math.min(n,max)),pick=a=>a[Math.floor(Math.random()*a.length)],rand=(a,b)=>a+(b-a)*Math.random();
-const floorY=588,edge=213,endX=1440-edge;
+// Recovery and ledge logic uses the arena's base floor geometry (before motion).
+function stageBounds(g){const p=arenas[g.stage].floor;return {floorY:p.y,edge:p.x,endX:p.x+p.width}}
 const near=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*.8);
 function fighter(id,i,lv,team,g,boss=-1) {
  const r=roster[id],size=boss>=0?200:r.size;
  const f={id,r,i,lv,team,boss,size,x:0,y:0,face:1,vx:0,vy:0,meter:0,dmg:g.rules.start,lives:g.rules.lives||Infinity,score:0,kos:0,falls:0,total:0,peak:0,combo:0,best:0,comboT:0,shield:100,stun:0,ifr:0,cool:0,blink:0,drop:0,dodge:0,guard:0,parry:0,reflect:0,burn:0,builds:0,shots:0,charges:0,counter:0,fly:0,boost:0,barrier:0,ultTime:0,hitCount:0,ready:false,out:false,spawn:0,lastHit:0,last:null,brain:0,jumps:0,wall:0,recover:false,walk:false,coyote:0,ledge:0,hold:0,pose:0,prev:{},hp:boss>=0?340:180};
  return f
 }
-function place(f,x,first=false){
+function place(g,f,x,first=false){
+ const {floorY,edge,endX}=stageBounds(g);
+ if(first)x=clamp(x,edge,endX);
  Object.assign(f,{x,y:first?floorY:208,vx:0,vy:0,face:x<720?1:-1,stun:0,ifr:first?0:112,blink:0,cool:0,shield:100,guard:0,drop:0,wall:0,ledge:0,recover:false,jumps:0,walk:false,attack:null,grabbed:null,hold:0,boost:0,parry:0,reflect:0,dodge:0,ultTime:0,burn:0,barrier:0,last:null,lastHit:0,ground:first?0:-1,airDodge:false,flying:0,prev:{},counter:0,charge:0,specialName:'',badge:0,water:0})
 }
 function makeMatch(mode,stage,ids,levels,rules,boss=-1,wave=1){
  const train=mode===4;
  const g={mode,stage,boss,wave,train,rules:{...rules},cpuMode:0,boxes:false,freeMeter:train,p:[],t:0,intro:train?54:159,stop:0,shake:0,flash:0,shots:[],fx:[],events:[],extra:[],loot:[],warn:null,plats:[],cin:null,slow:0,over:0,finish:null,sudden:false,clock:rules.time*3600||Infinity,callout:'',callT:0,finalMusic:false};
  const spots=[[420,1020],[330,1110,720],[330,1110,590,850]];
- ids.forEach((id,i)=>{let f=fighter(id,i,levels[i],rules.team===1?i%2:rules.team===2?Number(i!==0):i,g,i?boss:-1);place(f,spots[ids.length-2][i],true);if(train)f.meter=100;g.p.push(f)});
+ ids.forEach((id,i)=>{let f=fighter(id,i,levels[i],rules.team===1?i%2:rules.team===2?Number(i!==0):i,g,i?boss:-1);place(g,f,spots[ids.length-2][i],true);if(train)f.meter=100;g.p.push(f)});
  terrain(g);return g
 }
 function terrain(g){
- const t=g.t,n=g.stage,h=g.rules.hazards,boat=h&&n===3?Math.sin(t*.034)*18:0;
- g.plats=[{x:edge,y:floorY+boat,w:endX-edge,tile:arenas[n].tile}];
- arenas[n].ledges.forEach(([x,y,w],i)=>{
- if(h&&n===4&&t>=2520)return;
- if(h&&n===8&&i===2&&t%780<330)return;
- if(h&&n===2&&i!==1)y+=Math.sin(t*.03+i*1.57)*65;
- if(h&&n===3)y+=Math.sin(t*.045+i*3)*38;
- g.plats.push({x,y,w,tile:arenas[n].tile})
- });
+ const arena=arenas[g.stage],t=g.t,h=g.rules.hazards;
+ const offset=p=>h&&p.motion?Math.sin(t*p.motion.frequency+p.motion.phase)*p.motion.amplitude:0;
+ const platform=p=>({x:p.x,y:p.y+offset(p),w:p.width,tile:p.tile??arena.tile});
+ g.plats=[platform(arena.floor)];
+ if(!(h&&arena.hazards.collapse&&t>=arena.hazards.collapse.at)){
+  for(const p of arena.platforms){
+   if(h&&p.visibility&&t%p.visibility.cycle<p.visibility.visibleFrom)continue;
+   g.plats.push(platform(p));
+  }
+ }
  g.extra=g.extra.filter(p=>--p.ttl>0);g.plats.push(...g.extra)
 }
 const alive=f=>!f.out&&!f.spawn;
@@ -148,6 +152,7 @@ function ultimate(g,f){
  g.cin={f,t:u.cinematicFrames};sound('ult'+f.id);
 }
 function unleash(g,f){
+ const {edge,endX}=stageBounds(g);
  const d=f.face,x=f.x,y=f.y-f.size*.5,c=f.r.col;
  const ultimateProjectile=({kind,x,y,vx,vy,size,damage=33,lifetime=95,force=1.37})=>
   shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,{ult:true,pierce:true,force});
@@ -161,6 +166,7 @@ function unleash(g,f){
  f.r.ultimate.execute({g,f,d,x,y,c,targets,ultimateProjectile,ultimateBurst,areaAttack,fx,after,near,clamp,edge,endX});
 }
 function shots(g){
+ const {floorY}=stageBounds(g);
  for(const o of g.shots){
   if(o.life<=0)continue;
   o.age++;o.life--;
@@ -180,6 +186,7 @@ function shots(g){
  g.shots=g.shots.filter(o=>o.life>0&&o.x>-465&&o.x<1905)
 }
 function cpu(g,f){
+ const {floorY,edge,endX}=stageBounds(g);
  const n=f.lv,off=f.x<edge||f.x>endX;
  if(off||f.ledge){
   let c={x:f.x<720?1:-1,y:0};
@@ -277,6 +284,7 @@ function act(g,f,c){
  f.prev=c;
 }
 function physics(g,f){
+ const {floorY,edge,endX}=stageBounds(g);
  if(f.ledge)return;
  let old=f.y;
  f.x+=f.vx;
@@ -307,19 +315,29 @@ function physics(g,f){
  if(f.y>floorY+80&&f.y<floorY+156&&f.stun&&((f.x<edge&&f.x>edge-20&&f.vx>0)||(f.x>endX&&f.x<endX+20&&f.vx<0))){f.vx*=-.75;f.vy=-12}
 }
 function world(g){
- const n=g.stage,t=g.t;
+ const arena=arenas[g.stage],t=g.t;
  if(g.rules.hazards){
- if(n===4&&t%360===0&&t<=2520){msg(g,t===2520?'The walls fall!':'Horn '+t/360+' of 7');sound('earth');g.shake=7;
- if(t===2520)for(const [x,y] of arenas[n].ledges)fx(g,x+130,y,'impact','#ffde98',242,36)}
- if(t%685===598&&[0,5,6,7,9].includes(n)){
- const x=n===5?clamp(pick(g.p.filter(alive))?.x||720,246,1190):n===6?344:720;
- g.warn={x,until:t+87};msg(g,({0:'Rising tide',5:'Lightning',6:'Altar fire',7:'Breaking wave',9:'Lion’s charge'})[n],87)
- }
- if(g.warn?.until===t){
- let {x}=g.warn;g.warn=null;
- if(n===6||n===5){fx(g,x,0,n===5?'bolt':'beam','#ffdb73',620,37);blast(g,null,x,430,168,14);sound('earth')}
- else {if(n===0)shoot(g,null,15,1490,540,-10,0,10,70,80);shoot(g,null,n===9?7:15,-60,531,10,0,10,67,n===0?80:159);sound(n===9?'swing':'water')}
- }
+  const collapse=arena.hazards.collapse;
+  if(collapse&&t%collapse.interval===0&&t<=collapse.at){
+   msg(g,t===collapse.at?collapse.message:collapse.warningPrefix+t/collapse.interval+' of '+collapse.count);
+   sound(collapse.sound);g.shake=collapse.shake;
+   if(t===collapse.at)for(const p of arena.platforms){
+    const e=collapse.effect;fx(g,p.x+e.offsetX,p.y,e.kind,e.color,e.size,e.lifetime)
+   }
+  }
+  const warning=arena.hazards.warning;
+  if(warning&&t%warning.cycle===warning.trigger){
+   const target=warning.target;
+   const x=target.randomFighter?clamp(pick(g.p.filter(alive))?.x||target.fallbackX,target.minX,target.maxX):target.x;
+   g.warn={x,until:t+warning.duration};msg(g,warning.message,warning.duration)
+  }
+  if(warning&&g.warn?.until===t){
+   const {x}=g.warn;g.warn=null;
+   if(warning.effect){const e=warning.effect;fx(g,x,e.y,e.kind,e.color,e.size,e.lifetime)}
+   if(warning.burst){const b=warning.burst;blast(g,null,x,b.y,b.radius,b.damage,b.force??1,b.lift??.7)}
+   for(const p of warning.projectiles??[])shoot(g,null,p.kind,p.x,p.y,p.vx,p.vy,p.damage,p.size,p.lifetime,p.options??{});
+   sound(warning.sound)
+  }
  }
  if(g.rules.items&&t%568===255){let p=pick(g.plats);g.loot.push({x:p.x+rand(45,p.w-45),y:p.y-39,k:Math.floor(rand(0,8)),t:780})}
  let drops=[];g.loot=g.loot.filter(o=>{
@@ -360,7 +378,7 @@ function check(g){
  const top=Math.max(...teams.map(score)),ties=teams.filter(i=>score(i)===top);
  if(ties.length===1||!g.rules.sudden||g.sudden){end(g,ties.length===1?ties[0]:-1);return}
  g.sudden=true;g.clock=3600;g.shots=[];g.events=[];msg(g,'Sudden death',112);sound('voice-sudden');
- for(let f of g.p)if(ties.includes(f.team)&&!f.out){place(f,320+f.i*250,true);f.spawn=0;f.dmg=300;f.lives=1}else f.out=true
+ for(let f of g.p)if(ties.includes(f.team)&&!f.out){place(g,f,320+f.i*250,true);f.spawn=0;f.dmg=300;f.lives=1}else f.out=true
  }
  if(!g.finalMusic&&(g.clock<=1800||g.p.every(f=>f.lives<=1)&&g.t>560)){g.finalMusic=true;music('final')}
 }
@@ -377,7 +395,7 @@ function step(g,input){
  g.fx=g.fx.filter(o=>++o.age<o.life);
  for(const f of g.p){
  if(f.out)continue;
- if(f.spawn){if(--f.spawn===0)place(f,620+f.i*62);continue}
+ if(f.spawn){if(--f.spawn===0)place(g,f,620+f.i*62);continue}
  for(let k of ['stun','ifr','drop','parry','blink','burn','cool','pose','badge','reflect','dodge','boost','wall','ultTime','lastHit','comboT','chainT','coyote'])if(f[k]>0)f[k]--;
  if(f.burn>0)f.dmg+=.05;
  if(!f.guard)f.shield=Math.min(100,f.shield+.36);

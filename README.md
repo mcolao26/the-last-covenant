@@ -17,7 +17,8 @@ The game saves settings, mastery, records, favorite fighter, costumes and the cu
 ## Source guide
 
 - `game/fighters/` contains one editable file per fighter, including named stats, passive parameters, specials and ultimate. See [fighter editing guide](game/fighters/README.md).
-- `data.js` defines stage geometry and references, endings and settings, and exposes the fighter registry.
+- `game/arenas/` contains one editable file per arena, with platform geometry, hazards, visuals, music selection and biblical references. See [arena editing guide](game/arenas/README.md).
+- `data.js` exposes the fighter and arena registries and defines endings and settings.
 - `combat.js` runs the shared fixed 60 Hz simulation. Fighter IDs remain stable. All timed attacks are scheduled in simulation ticks so pausing freezes them.
 - `paint.js` draws the world, sprite frames, overlays and visual effects on a 1440 × 810 canvas.
 - `menu.js` renders the screens and dialogs. `main.js` owns the input, sound, persistence and match flow.

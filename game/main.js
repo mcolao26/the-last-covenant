@@ -1,5 +1,5 @@
 'use strict';
-const tracks=['battle','elah','babel','galilee','jericho','sinai','carmel','ark','eden','lions'];
+const tracks=arenas.map(a=>a.music);
 const bgm=new Audio(),pool={},playing=new Set();
 let awake=false,track='',kstate={},queued={},pad={},oldPad={},acc=0,prevTime=0;
 function volume(){
