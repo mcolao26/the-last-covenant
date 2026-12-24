@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm');
 const ctx=vm.createContext({console,sound(){},music(){}})
-for(let src of ['data','combat'])vm.runInContext(fs.readFileSync(__dirname+'/game/'+src+'.js','utf8'),ctx)
+require('./scripts/load-combat.cjs')(ctx);
 vm.runInContext(`
 for(let i=0;i<16;i++){
  const g=makeMatch(0,i%10,[i,(i+1)%16,(i+8)%16,(i+10)%16],[7,6,4,7],{...baseRules,time:3,items:1,rate:2});

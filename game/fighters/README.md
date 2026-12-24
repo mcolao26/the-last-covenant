@@ -1,0 +1,24 @@
+# Fighter editing guide
+Each fighter has one JS file. Adjust its ratings, named move parameters or passive traits there. The engine dispatches to these definitions directly; there is no separate generated stat sheet.
+
+## Units and inputs
+- Ratings: power, speed, weight, range, recovery, difficulty (1–10).
+- Coordinates/distances/size: game units on a 1440 × 810 canvas; main platform is 1014 units wide.
+- Velocity: units per simulation tick. 60 ticks = one second of simulated time.
+- Projectile travel without collisions = speed × lifetime. Spawn offset and hitbox size affect practical reach.
+- Damage values are base percentage points; the engine applies power and match multipliers.
+- Neutral = special alone; side = special + left/right; up = special + up; down = special + down.
+
+## Helpers
+`projectile({kind, speed, damage, size=31, verticalSpeed=0, lifetime=68, options={}})` starts 40 units ahead, moves in facing direction. `size` is the collision size parameter. `options` supports wall, bounce, gravity, trap, pull and spin.
+`burst({radius, damage, force=1})` is an area attack centered at the caster's start position.
+`spawnProjectile({kind,x,y,vx,vy,damage,size,lifetime,options})` uses absolute coordinates and signed velocity.
+`areaAttack({x,y,radius,damage,force=1,lift=.7,kind='spell'})` is an area attack at a specified position.
+`ultimateProjectile({kind,x,y,vx,vy,size,damage=33,lifetime=95,force=1.37})` pierces targets.
+`ultimateBurst({x,y,radius,damage=35,force=1.33,lift=.83})` adds screen feedback.
+`after(g,ticks,callback)` schedules actions in simulation time. `fx` produces visual effects; it does not damage opponents.
+`f` is the active fighter, `g` the match, `d` facing direction, `a,b` the special's initial x/y; ultimate `x,y` are the fighter center. `traits` controls passive behavior supported by combat.js. Shared rules (global damage, charge, hitstun, normal attacks and universal physics) stay in combat.js.
+
+## Example
+In moses.js, the Serpent Staff has speed 12, damage 15 and lifetime 24. To increase its travel distance to 360 units at the same speed, change lifetime to 30. Run `node test.cjs`. Use Training to playtest.
+Do not reorder IDs or edit index.html for normal tuning. The browser script list is also used by headless tests. Adding a fighter requires registration, artwork, saves and multiplayer compatibility changes.

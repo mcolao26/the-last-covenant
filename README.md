@@ -16,8 +16,9 @@ The game saves settings, mastery, records, favorite fighter, costumes and the cu
 
 ## Source guide
 
-- `data.js` defines fighters, stage geometry and references, endings and settings.
-- `combat.js` runs a fixed 60 Hz simulation. Each fighter's kit uses its stable roster index. All timed attacks are scheduled in simulation ticks so pausing freezes them.
+- `game/fighters/` contains one editable file per fighter, including named stats, passive parameters, specials and ultimate. See [fighter editing guide](game/fighters/README.md).
+- `data.js` defines stage geometry and references, endings and settings, and exposes the fighter registry.
+- `combat.js` runs the shared fixed 60 Hz simulation. Fighter IDs remain stable. All timed attacks are scheduled in simulation ticks so pausing freezes them.
 - `paint.js` draws the world, sprite frames, overlays and visual effects on a 1440 × 810 canvas.
 - `menu.js` renders the screens and dialogs. `main.js` owns the input, sound, persistence and match flow.
 - `art` includes the character atlases, illustrations, props, arenas and two locally hosted fonts with their licenses. `sound` contains the original score, effects and announcer.

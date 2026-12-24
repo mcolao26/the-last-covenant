@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 let seed=7689047;
 const ctx=vm.createContext({assert,console,sound(){},music(){},rnd:()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)});
-for(const src of ['data','combat'])vm.runInContext(fs.readFileSync(__dirname+'/game/'+src+'.js','utf8'),ctx);
+require('./scripts/load-combat.cjs')(ctx);
 vm.runInContext(`
 Math.random=rnd;
 const test=(id=0,opts={})=>{const g=makeMatch(0,1,[id,7],[0,5],{...baseRules,...opts});g.intro=0;return g};
@@ -25,6 +25,31 @@ const once=(g,c={})=>{step(g,c);for(const f of g.p)assert(Number.isFinite(f.x+f.
  g=makeMatch(0,2,[0,1,2,3],[0,4,4,4],{...baseRules,team:1});assert.equal(enemies(g,g.p[0]).length,2);g.rules.friendly=1;assert.equal(enemies(g,g.p[0]).length,3);
  console.log('Controls, damage, parry, charge, KO, timed score, sudden death and teams passed.');
 }
+// The fighter definitions are the actual source of truth for both UI and combat.
+assert.equal(roster.length,16);
+for(const [i,r] of roster.entries()){
+ assert.equal(r.id,i);
+ assert.deepEqual(r.stats,statKeys.map(k=>r.ratings[k]));
+ assert.deepEqual(r.moves,specialKeys.map(k=>r.specials[k].name));
+ assert.equal(r.ult,r.ultimate.name);
+}
+{
+ const g=test(1),f=g.p[0];
+ special(g,f,0,0);
+ assert.equal(g.shots[0].power,15);
+ assert.equal(g.shots[0].vx,12);
+ assert.equal(g.shots[0].life,24);
+ assert.equal(f.cool,f.r.specials.neutral.cooldown);
+ const move=f.r.specials.neutral, original=move.execute;
+ try {
+  move.execute=({projectile})=>projectile({kind:1,speed:12,damage:20,size:53,lifetime:30});
+  const changed=test(1);
+  special(changed,changed.p[0],0,0);
+  assert.equal(changed.shots[0].power,20);
+  assert.equal(changed.shots[0].life,30);
+ } finally { move.execute=original; }
+}
+console.log('Fighter registry and editable projectile values passed.');
 for(const r of roster){
  for(let m=0;m<4;m++){
   let g=test(r.id),f=g.p[0];
