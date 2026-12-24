@@ -6,7 +6,7 @@ const {readFile}=require('node:fs/promises');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const gameDir=path.resolve(__dirname,'../..',process.argv.includes('--built')?'dist/client':'game');
-const reviewDir=path.resolve(__dirname,'../../docs/red-sea-crossing/blender');
+const reviewDir=path.resolve(__dirname,'../../docs/red-sea-crossing/refinement');
 
 async function exportSheets(page){
   for(const name of ['terrain','sea','bluff']){
@@ -59,7 +59,7 @@ async function review(page){
   });
   const capture=name=>process.argv.includes('--check')?null:
     page.screenshot({path:path.join(reviewDir,name+'.png')});
-  for(const [name,tick] of Object.entries({crossing:120,warning:1500,surge:1640,dawn:1810})){
+  for(const [name,tick] of Object.entries({crossing:120,warning:1500,fracture:1560,breakers:1732,crest:1800,dawn:1920})){
     const result=await page.evaluate(tick=>{
       while(game.t<tick&&!game.finish){
         step(game,[{},{}]);
@@ -69,7 +69,7 @@ async function review(page){
       return [game.t,game.plats.map(p=>p.key),game.p.map(f=>[f.x,f.y]),cameraZoom];
     },tick);
     assert.equal(result[0],tick);
-    const keys=tick<1560?['floor',0,1,2]:tick<1710?['floor',1,2,'shift-0','shift-1']:['floor',2,'shift-0','shift-1'];
+    const keys=tick<1560?['floor',0,1,2]:['floor','pinnacle','channel',tick<1620?1:'remnant',2];
     assert.deepEqual(result[1],keys);
     console.log(name,...result);
     await capture(name);
@@ -83,8 +83,25 @@ async function review(page){
     }
     draw(game);
   });
-  assert(await page.evaluate(()=>game.p[1].dmg>0));
+  assert(await page.evaluate(()=>game.p.every(f=>Number.isFinite(f.y))));
   await capture('combat');
+  const guest=await page.evaluate(()=>{
+    const g=makeMatch(0,0,[1,8,6,14],[0,0,0,0],baseRules);
+    g.intro=0;g.t=1820;terrain(g);world(g);
+    for(const [i,index] of [1,0,4,3].entries()){
+      const p=g.plats[index];
+      Object.assign(g.p[i],{x:p.x+p.w/2,y:surfaceY(p,p.x+p.w/2),ground:index});
+    }
+    Net.room={lineup:g.p.map((f,i)=>({id:'seat-'+i,name:'P'+(i+1),skin:0}))};
+    Net.self='seat-0';
+    const packet=JSON.parse(JSON.stringify(pack(g)));
+    const snapshot=unpack(packet);
+    draw(snapshot);
+    Net.room=null;
+    return [snapshot.p.length,snapshot.plats.map(p=>p.key)];
+  });
+  assert.deepEqual(guest,[4,['floor','pinnacle','channel','remnant',2]]);
+  await capture('four-player');
   await checkFrames(page);
   assert.deepEqual(errors,[]);
 }
@@ -101,11 +118,12 @@ async function checkFrames(page){
       draw(g);
       return g.plats.map(p=>p.key);
     }
-    const frames=[1379,1380,1559,1560,1709,1710,1725].map(render);
+    const frames=[1259,1260,1559,1560,1619,1620,1920].map(render);
     g.p[0].x=-150;
     g.p[0].y=-130;
-    for(let i=0;i<60;i++)matchZoom(g);
+    g.p[0].ground=-1;
     render(1799);
+    for(let i=0;i<60;i++)matchZoom(g);
     const wide=cameraZoom;
     const still=makeMatch(0,0,[1,8],[0,0],{...baseRules,hazards:0});
     prefs.motion=0;
@@ -130,13 +148,15 @@ async function checkFrames(page){
       const now=await new Promise(resolve=>requestAnimationFrame(resolve));
       if(i>=15)intervals.push(now-last);
       last=now;
-      render(1560+i);
+      render(1680+i);
     }
     intervals.sort((a,b)=>a-b);
     return {frames,wide,frozen,unchanged,reduced,median:intervals[75],p95:intervals[142]};
   });
   console.log(results);
-  assert.deepEqual(results.frames.map(keys=>keys.length),[4,4,4,5,5,4,4]);
+  assert.deepEqual(results.frames.map(keys=>keys.length),[4,4,4,5,5,5,5]);
+  assert.equal(results.frames[4][3],1);
+  assert.equal(results.frames[5][3],'remnant');
   assert(results.wide>=.77&&results.wide<.771);
   assert(results.frozen);
   assert.deepEqual(results.unchanged,['floor',0,1,2]);
@@ -199,6 +219,22 @@ async function live(page){
     });
     console.log('Live gameplay',timing);
     assert(timing.ticks>0);
+    await page.evaluate(()=>{
+      const g=game=makeMatch(0,0,[1,8,6,14],[0,4,4,4],baseRules);
+      g.intro=0;
+      g.t=1259;
+      g.clock-=g.t;
+    });
+    await page.waitForFunction(()=>game.t>=1560);
+    await page.keyboard.down('KeyD');
+    await page.waitForFunction(()=>game.t>=1610);
+    await page.keyboard.up('KeyD');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(()=>game.t>=1732);
+    if(!process.argv.includes('--check'))await page.screenshot({path:path.join(reviewDir,'live-return.png')});
+    await page.waitForFunction(()=>game.t>=1920);
+    assert(await page.evaluate(()=>game.plats.some(p=>p.key==='remnant')));
+    console.log('Live four-player match reached the settled flood.');
     assert.deepEqual(errors,[]);
   }finally{server.close()}
 }

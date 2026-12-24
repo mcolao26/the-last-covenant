@@ -1,5 +1,26 @@
 # Red Sea Crossing | Blender reference
 
+## Seam and sea-return refinement
+
+The lower bank and ramp now meet at (652, 638), and the ramp and far bank meet at (825, 538). The drop-through shelf sits above the lower crossing. The ground resolver follows authored connections at exact edges and uses a swept landing check against platform spans. Red Sea uses a 10-unit up step, 12-unit down step, 3-unit contact tolerance and 2-unit seam and landing tolerances.
+
+| Tick | Change |
+| --- | --- |
+| 1260 | Five-second warning and camera pullback begin. |
+| 1560 | The lower bank splits under its riders. Both pieces rise with the foot of the ramp as it flattens. |
+| 1620 | The ramp hands off to its remnant. The remnant and channel move apart and open gaps. |
+| 1680–1800 | Opposing breakers cross the lower arena and reveal open water behind the five platforms. Scripted zoom reaches 0.80×. |
+| 1920 | All formations settle. The highest shelf is at Y 305 and the lowest channel is at Y 558. |
+| 2040 | The scripted zoom returns control to normal fighter tracking. |
+
+[Opening](refinement/crossing.png) · [Warning](refinement/warning.png) · [Fracture](refinement/fracture.png) · [Breakers](refinement/breakers.png) · [Crest](refinement/crest.png) · [Settled arena](refinement/dawn.png) · [Four-player guest view](refinement/four-player.png) · [Live four-player return](refinement/live-return.png)
+
+The tests exercise both joins in each direction, all fighter running speeds, Wing Dash, high-velocity landing, rider and ledge handoffs, pickups, and hazards-off behavior. The browser review renders a serialized four-player guest snapshot with the same platform keys. The two additional WebP passes add about 340 KiB. See the [art source guide](../../art-source/red-sea-crossing/README.md) for export and review commands.
+
+---
+
+## Prior Blender pass
+
 ![Moses and Samson during the live desktop match](blender/live.png)
 
 ## Current game captures

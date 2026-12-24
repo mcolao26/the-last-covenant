@@ -382,7 +382,8 @@ function matchZoom(g){
   target=Math.min(target,662/Math.max(1,Math.abs(f.x-720)),354/Math.max(1,Math.abs(f.y-f.size*.45-405)));
  }
  const shift=g.rules.hazards&&arenas[g.stage].shift;
- if(shift&&g.t>=shift.at-50&&g.t<=shift.at+(shift.duration??120)+35)target=Math.min(target,.84);
+ if(shift&&g.stage===0)target=Math.min(target,redSeaVisuals.zoom(g.t,shift));
+ else if(shift&&g.t>=shift.at-50&&g.t<=shift.at+(shift.duration??120)+35)target=Math.min(target,.84);
  target=clamp(target,.77,1);
  if(!document.hidden)cameraZoom+=(target-cameraZoom)*(target<cameraZoom?.19:.072);
  return cameraZoom;

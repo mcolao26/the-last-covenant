@@ -115,10 +115,14 @@ foam = group('06 | Spindrift and falling threads')
 ledges = group('07 | Rock shelf atlas')
 preview = group('08 | Painted cuts for composition preview')
 preview.hide_render = True
+formations = group('09 | Fractured formations atlas')
+aftermath = group('10 | Flooded horizon')
+passes = [distance, fringe, supports, foam, ledges, formations, aftermath]
 guides.hide_render = True
 if EXISTING:
     cam = scene.camera
-    ledges.hide_viewport = False
+    for c in [ledges,formations,aftermath]:
+        c.hide_viewport = False
 else:
     cam = obj(rig,'Side elevation',bpy.data.cameras.new('Arena camera'))
     cam.data.type = 'ORTHO'
@@ -215,7 +219,7 @@ def build_walls():
         f.use_smooth=True
 
 def render(label, collection, bounds, scale):
-    for c in [distance,fringe,supports,foam,ledges]:
+    for c in passes:
         c.hide_render = c!=collection
     frame(*bounds,scale)
     scene.render.filepath = str(OUT/(label+'.webp'))
@@ -485,6 +489,81 @@ def preview_banks():
         cutout(preview,p['style'],'terrain.png',rect,(p['x'],p['y']),p['width'],depth,p.get('rise',0),126)
     cutout(preview,'Lower wash','sea.png',(8,55,1518,286),(-370,619),2250,301,z=180)
 
+
+def broken_crossing():
+    # Atlas cells are 288 wide. Their playable rim begins at (16, 8).
+    for i, height in enumerate([236, 148, 194, 68]):
+        x, y = 16 + i*288, 1048
+        rocks = []
+        for j in range(108):
+            depth = R(.09,.95)
+            width = R(19,85)*(1-.48*depth)
+            middle = x+128+(i-1.5)*17*depth
+            rocks.append((middle+R(-1,1)*(105-52*depth), y+depth*218,
+                          -81+R(-49,27), width, R(16,52), 57,
+                          R(.16,1.05), rng.choice([0,0,1])))
+        outcrop(formations,'Wave-cut stone %d'%i,rocks)
+        rect = [(0,193,1536,707),(29,441,1476,274),(263,90,1076,280),(28,810,1480,184)][i]
+        master = 'bluff.png' if i==0 else 'terrain.png'
+        cutout(formations,'Fractured cap %d'%i,master,rect,(x,y),256,230 if i==0 else 124,z=109)
+        if i<3:
+            sea_grass(formations,x+48,y+182,117,50)
+            sea_fan(formations,x+205,y+190,119,40)
+        for j in range(4):
+            px=x+R(42,216)
+            length=R(30,94)
+            paths=[[(px+sin(k*.6+j)*2,y+52+k*length/18,124,.7*(1-k/21))
+                    for k in range(start,start+5)] for start in [0,7,13]]
+            curves(formations,'Runoff',pearl,paths)
+
+
+def flooded_horizon():
+    # Reframe the warm opening above a broad sea. Reserve the brightest area for the horizon.
+    mat,node,link,out=shader('Morning sky | layered dawn clouds')
+    uv=node('TexCoord',-1100,120)
+    stretch=node('VectorMath',-850,-220)
+    stretch.operation='MULTIPLY'
+    stretch.inputs[1].default_value=(5,7,1)
+    link(uv.outputs['UV'],stretch.inputs[0])
+    cloud=node('TexNoise',-630,-220,Scale=1,Detail=6,Roughness=.65,Distortion=.42)
+    link(stretch.outputs[0],cloud.inputs[0])
+    cloud_color=node('ValToRGB',-355,-220)
+    elements=cloud_color.color_ramp.elements
+    elements[0].position=.36
+    elements[0].color=(.92,.58,.22,1)
+    elements[1].position=.64
+    elements[1].color=(.095,.116,.217,1)
+    elements.new(.47).color=(.43,.31,.32,1)
+    link(cloud.outputs['Fac'],cloud_color.inputs[0])
+    coord=node('SeparateXYZ',-835,230)
+    link(uv.outputs['UV'],coord.inputs[0])
+    gradient=node('ValToRGB',-530,230)
+    colors=gradient.color_ramp.elements
+    colors[0].color=(.88,.57,.28,1)
+    colors[1].color=(.073,.131,.248,1)
+    colors.new(.24).color=(.66,.38,.18,1)
+    colors.new(.64).color=(.22,.21,.29,1)
+    link(coord.outputs['Y'],gradient.inputs[0])
+    clouds=node('MixRGB',250,80,Fac=.57)
+    link(gradient.outputs[0],clouds.inputs[1])
+    link(cloud_color.outputs[0],clouds.inputs[2])
+    light=node('Emission',480,0,Strength=.9)
+    link(clouds.outputs[0],light.inputs[0])
+    link(light.outputs[0],out.inputs[0])
+    vertices=[(0,0,-460),(0,-810,-460),(1440,-810,-460),(1440,0,-460)]
+    sky=mesh(aftermath,'Sky beyond the collapsed walls',vertices,[(0,1,2,3)],mat)
+    uv=sky.data.uv_layers.new()
+    sky.data.vertices[1].co.y=sky.data.vertices[2].co.y=-440
+    for v,coords in zip(uv.data,[(0,1),(0,0),(1,0),(1,1)]):
+        v.uv=coords
+    ocean=emissive('Deep water',(.018,.061,.105))
+    mesh(aftermath,'Deep water underneath the foam',[(0,-440,-500),(0,-810,-500),
+        (1440,-810,-500),(1440,-440,-500)],[(0,1,2,3)],ocean)
+    for j,(y,height) in enumerate([(411,66),(445,119),(502,182),(596,280)]):
+        cutout(aftermath,'Distant swell %d'%j,'sea.png',
+               (30+j*71,86,1370-j*91,245),(-150,y),1740,height,z=-400+j*18)
+
+
 if not EXISTING:
     slate = sandstone('Blue basalt',(.018,.031,.057),(.28,.27,.26),.36)
     ochre = sandstone('Iron in sandstone',(.05,.027,.032),(.62,.27,.08),.47)
@@ -498,17 +577,24 @@ if not EXISTING:
     shelves()
     preview_banks()
     build_walls()
+    broken_crossing()
+    flooded_horizon()
 
 render('passage',distance,(0,0,1440,810),1 if DRAFT else 1.5)
 render('reef',fringe,(-72,324,1584,486),1 if DRAFT else 1.5)
 render('shoal',supports,(128,514,800,256),1 if DRAFT else 1.5)
 render('spray',foam,(220,-36,1080,540),1 if DRAFT else 1.5)
 render('shelves',ledges,(0,896,720,54),2)
+render('formations',formations,(0,1040,1152,256),1)
+render('aftermath',aftermath,(0,0,1440,810),1)
 
 if not DRAFT and not EXISTING:
     frame(0,0,1440,810,1.5)
     ledges.hide_render = True
     ledges.hide_viewport = True
+    for c in [formations,aftermath]:
+        c.hide_render = True
+        c.hide_viewport = True
     for c in [distance,fringe,supports,foam,preview]:
         c.hide_render = False
     scene.render.filepath = '//preview.webp'

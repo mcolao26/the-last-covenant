@@ -71,6 +71,9 @@ function terrain(g){
    tile:p.tile??arena.tile,rise:p.rise,solid:p.solid,ledge:p.ledge,style:p.style};
  };
  g.plats=[platform(arena.floor,'floor')];
+ if(arena.collision&&shifted){
+  g.plats=redSeaTerrain(arena,t,platform);
+ }else{
  arena.platforms.forEach((p,i)=>{
   if(shifted&&p.before&&t>=shift.at+(p.removeAfter??0)||h&&p.visibility&&t%p.visibility.cycle<p.visibility.visibleFrom)return;
   if(shifted&&p.settle){
@@ -80,15 +83,39 @@ function terrain(g){
   g.plats.push(platform(p,i));
  });
  if(shifted)shift.add?.forEach((p,i)=>g.plats.push(platform(p,'shift-'+i)));
+ }
  g.extra=g.extra.filter(p=>p.expiresAt!=null?(p.ttl=p.expiresAt-g.t)>0:--p.ttl>0);g.plats.push(...g.extra);
+ const crossing=arena.collision;
+ if(crossing){
+  g.previousTerrain=t===g.terrainTick+1?new Map(prior.filter(p=>p.key!=null).map(p=>[p.key,p])):null;
+  g.terrainTick=t;
+  if(shifted)for(const item of [...g.loot,...(g.slicks??[])]){
+   if(item.key==null||g.plats.some(p=>p.key===item.key))continue;
+   const next=g.plats.find(p=>p.key===redSeaSuccessor(item.key,item.x));
+   if(next){item.key=next.key;item.offset=item.x-next.x}
+  }
+ }
  for(const f of g.p){
   if(!alive(f))continue;
   const previous=f.ledge?prior.find(p=>p.key===f.ledgeKey):prior[f.ground];
   if(!previous)continue;
-  const next=g.plats.findIndex(p=>previous.key==null?p===previous:p.key===previous.key);
+  let next=g.plats.findIndex(p=>previous.key==null?p===previous:p.key===previous.key);
+  if(next<0&&crossing&&shifted){
+   const x=f.ledge?previous.x+(f.ledgeDir===-1?previous.w:0):f.x;
+   const key=redSeaSuccessor(previous.key,x);
+   next=g.plats.findIndex(p=>p.key===key);
+  }
   if(next<0){f.ground=-1;f.ledge=0;f.coyote=6;f.jumps=1;continue}
   const current=g.plats[next];
-  f.x+=current.x-previous.x;f.y+=current.y-previous.y;
+  if(crossing&&previous.key!=null){
+   const side=f.ledgeDir===-1?1:0;
+   const oldFoot=f.ledge?previous.x+side*previous.w:f.x;
+   const dx=previous.key===current.key?current.x-previous.x:0;
+   const newFoot=f.ledge?current.x+side*current.w:oldFoot+dx;
+   f.x+=newFoot-oldFoot;
+   f.y+=surfaceY(current,newFoot)-surfaceY(previous,oldFoot);
+   if(f.ledge)f.ledgeKey=current.key;
+  }else{f.x+=current.x-previous.x;f.y+=current.y-previous.y}
   if(!f.ledge)f.ground=next;
  }
 }
@@ -547,6 +574,59 @@ function act(g,f,c){
  }
  f.prev=c;
 }
+function connectedSurface(g,rules,index,x,direction){
+ const p=g.plats[index];
+ const level=surfaceY(p,x);
+ return g.plats.findIndex((q,i)=>{
+  if(i===index||!rules.connections.some(([a,b])=>a===p.key&&b===q.key||b===p.key&&a===q.key))return false;
+  if(x<q.x-rules.seam||x>q.x+q.w+rules.seam)return false;
+  const farEdge=direction>0?q.x+q.w:q.x;
+  if((farEdge-x)*direction<=rules.epsilon)return false;
+  if(Math.abs(q.rise??0)>rules.maxSlope*q.w)return false;
+  const step=surfaceY(q,x)-level;
+  return step>=-rules.stepUp&&step<=rules.stepDown;
+ });
+}
+
+// Linear ground segments only need collision checks at their actual boundaries.
+function followConnectedGround(g,rules,index,fromX,toX){
+ const direction=Math.sign(toX-fromX);
+ for(let i=0;i<g.plats.length;i++){
+  const p=g.plats[index];
+  if(toX>=p.x-rules.epsilon&&toX<=p.x+p.w+rules.epsilon)return {index,y:surfaceY(p,toX)};
+  const edge=direction>0?p.x+p.w:p.x;
+  if(!direction||(edge-fromX)*direction<-rules.seam)return null;
+  const next=connectedSurface(g,rules,index,edge,direction);
+  if(next<0){
+   if((toX-edge)*direction<=rules.seam)return {index,y:surfaceY(p,edge)};
+   return {index:-1,y:surfaceY(p,edge),edge,departed:index};
+  }
+  index=next;
+  fromX=edge;
+ }
+ return null;
+}
+
+function sweepArenaLanding(g,f,rules,oldX,oldY,departed){
+ let hit=null;
+ g.plats.forEach((p,index)=>{
+  if(index===departed||f.drop&&!solid(p,index))return;
+  const before=g.previousTerrain?.get(p.key)??p;
+  // Unclamped lines let us solve for the crossing, then reject points beyond the ledge.
+  const height=(q,x)=>q.y+(q.rise??0)*(x-q.x)/q.w;
+  const start=oldY-height(before,oldX),end=f.y-height(p,f.x);
+  if(start>rules.landing||end<0||end<=start)return;
+  const at=clamp(-start/(end-start),0,1);
+  const x=oldX+(f.x-oldX)*at;
+  const left=before.x+(p.x-before.x)*at,right=before.x+before.w+(p.x+p.w-before.x-before.w)*at;
+  if(x<left-rules.seam||x>right+rules.seam)return;
+  if(!hit||at<hit.at-1e-7||(Math.abs(at-hit.at)<=1e-7&&surfaceY(p,x)<hit.y)){
+   hit={index,at,x,y:surfaceY(p,x)};
+  }
+ });
+ return hit;
+}
+
 function physics(g,f){
  const {floorY,edge,endX}=stageBounds(g);
  if(f.ledge)return;
@@ -556,7 +636,21 @@ function physics(g,f){
  const fallCap=!f.stun&&f.prev.y!==1?(f.r.traits.fallingSpeedCap??23):23;
  f.vy=Math.min(fallCap,f.vy+(f.vy>0&&!f.stun?(f.r.traits.fallingGravity??.695):.695)*g.rules.gravity);f.y+=f.vy;
  const plat=g.plats[f.ground];
- if(plat&&Math.abs(old-surfaceY(plat,oldX))<6&&f.vy>=0){
+ const crossing=arenas[g.stage].collision;
+ let sweepX=oldX,sweepY=old,departed;
+ if(crossing&&plat?.key!=null&&Math.abs(old-surfaceY(plat,oldX))<=crossing.contact&&f.vy>=0){
+  const support=followConnectedGround(g,crossing,f.ground,oldX,f.x);
+  if(support&&support.index>=0){
+   f.ground=support.index;f.y=support.y;f.vy=0;return
+  }
+  if(support){
+   sweepX=support.edge;
+   sweepY=support.y;
+   departed=support.departed;
+   const remaining=clamp(Math.abs(f.x-sweepX)/Math.abs(f.x-oldX),0,1);
+   f.y=sweepY+f.vy*remaining;
+  }
+ }else if(plat&&Math.abs(old-surfaceY(plat,oldX))<6&&f.vy>=0){
   let ground=onSpan(plat,f.x)?f.ground:-1,level=ground<0?Infinity:surfaceY(plat,f.x);
   if(solid(plat,f.ground)){
    const stepHeight=4+Math.abs(f.x-oldX)*.55;
@@ -573,10 +667,23 @@ function physics(g,f){
  if(f.ground>=0){f.coyote=6;f.jumps=1}f.ground=-1;
  if(f.vy>=0){
  let landing=-1;
+ if(crossing){
+  const hit=sweepArenaLanding(g,f,crossing,sweepX,sweepY,departed);
+  if(hit){
+   const support=followConnectedGround(g,crossing,hit.index,hit.x,f.x);
+   if(support?.index>=0)landing=support.index;
+   else if(support){
+    f.y=support.y;
+    f.vy=0;
+    f.coyote=6;
+   }
+  }
+ }else{
  g.plats.forEach((p,i)=>{
  if(f.drop&&!solid(p,i)||!onSpan(p,f.x)||old>surfaceY(p,oldX)+2||f.y<surfaceY(p,f.x))return;
  if(landing<0||surfaceY(g.plats[landing],f.x)>surfaceY(p,f.x))landing=i
  });
+ }
  if(landing>=0){
  f.y=surfaceY(g.plats[landing],f.x);
  if(f.stun>6&&f.vy>13){f.vy*=-.6;f.vx*=.86;f.stun=9;fx(g,f.x,f.y,'impact','#ffe7bb',65);return}
@@ -603,6 +710,7 @@ function physics(g,f){
    const direction=f.x<p.x+p.w/2?1:-1;
    const ledgeX=direction===1?p.x:p.x+p.w,ledgeY=surfaceY(p,ledgeX);
    if(Math.abs(f.x-ledgeX)>=29||f.y<=ledgeY||f.y>=ledgeY+102)continue;
+   if(crossing&&connectedSurface(g,crossing,g.plats.indexOf(p),ledgeX,-direction)>=0)continue;
    if(g.plats.some(q=>q!==p&&onSpan(q,ledgeX-direction*19)&&Math.abs(surfaceY(q,ledgeX-direction*19)-ledgeY)<24))continue;
    f.ledge=39;f.ledgeKey=p.key;f.ledgeDir=direction;f.ifr=29;f.vy=f.vx=0;
    f.y=ledgeY+59;f.x=ledgeX-direction*19;f.recover=false;f.airDodge=false;f.r.traits.onArenaRecovery?.(f);

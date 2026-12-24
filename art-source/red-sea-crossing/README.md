@@ -12,7 +12,7 @@ $script = 'art-source/red-sea-crossing/blender/build.py'
 & $blender --background --factory-startup --python-exit-code 1 --python $script -- --from-blend
 ```
 
-The [builder](blender/build.py) uses Cycles, OptiX where available and a CPU fallback. Append `--cpu` to force CPU rendering. Append `--draft` for low-sample previews under `blender/draft/`. Drafts leave the shipping WebPs untouched. **Omitting --from-blend regenerates the scene from the script and source paintings. A production regeneration replaces Crossing.blend and the five exports.** Preserve manual edits separately before regenerating. Keep collection names and pass bounds stable for re-export. Node loads the arena definition for the collision guides.
+The [builder](blender/build.py) uses Cycles, OptiX where available and a CPU fallback. Append `--cpu` to force CPU rendering. Append `--draft` for low-sample previews under `blender/draft/`. Drafts leave the shipping WebPs untouched. **Omitting --from-blend regenerates the scene from the script and source paintings. A production regeneration replaces Crossing.blend and the seven exports.** Preserve manual edits separately before regenerating. Keep collection names and pass bounds stable for re-export. Node loads the opening and settled arena definitions for the collision guides.
 
 | Export | Game-space crop and usage |
 | --- | --- |
@@ -20,7 +20,9 @@ The [builder](blender/build.py) uses Cycles, OptiX where available and a CPU fal
 | reef.webp | Origin (−72, 324), size 1584 × 486. Separate camera response for near basalt and coral. |
 | shoal.webp | Origin (128, 514), size 800 × 256. Split at world x 652 to follow the bank and ramp independently. |
 | spray.webp | Origin (220, −36), size 1080 × 540. Left and right halves drift independently. |
-| shelves.webp | Three 480 × 108 cells, sampled at (32, 8) with a 416 × 98 region. Order is middle, first arrival, second arrival. |
+| shelves.webp | Opening shelf sampled from the first 480 × 108 cell at (32, 8), using a 416 × 98 region. |
+| formations.webp | Four 288 × 256 cells with a (16, 8) origin and a 256 × 248 sample. Order is left pinnacle, low channel, ramp remnant, high shelf. |
+| aftermath.webp | Full camera at 1440 × 810. Procedural dawn clouds above layered open water. |
 
 ## Painted masters
 
@@ -45,7 +47,7 @@ node art-source/red-sea-crossing/review.cjs --built
 node art-source/red-sea-crossing/review.cjs --built --edge --check
 ```
 
-The optional `--export` step writes the three painted [WebPs](../../game/art/red-sea-crossing/) at quality 0.91, with 75% scale for terrain and sea and 50% for the bluff. Run without `--built` to test the working game folder. The review updates five screenshots under docs/red-sea-crossing/blender. Add `--live` to run the local HTTP game against a CPU opponent with keyboard input and capture live.png. Use `--check` to suppress screenshot writes.
+The optional `--export` step writes the three painted [WebPs](../../game/art/red-sea-crossing/) at quality 0.91, with 75% scale for terrain and sea and 50% for the bluff. Run without `--built` to test the working game folder. The review updates screenshots under docs/red-sea-crossing/refinement. Add `--live` for the local HTTP game with keyboard input and a four-player flood sequence. Use `--check` to suppress screenshot writes.
 
 ## Bluff prompt
 
