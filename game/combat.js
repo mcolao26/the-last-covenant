@@ -11,6 +11,7 @@ function fighter(id,i,lv,team,g,boss=-1) {
 }
 function place(g,f,x,first=false){
  if(f.cast)f.cast=null;
+ f.r.traits.onArenaRecovery?.(f);
  if(f.r.specials.down.canCast){f.barrierTime=0;f.intercessionCooldown=0}
  if(f.r.traits.earnedBarrier){f.hitCount=0;f.barrierTime=0}
  const {floorY,edge,endX}=stageBounds(g);
@@ -470,13 +471,22 @@ function physics(g,f){
  f.vy=0;f.ground=landing;f.jumps=0;
  // A Carpenter can stand on constructions, but only a real arena landing or ledge resets recovery.
   const landed=g.plats[landing];
+ if(!g.extra.includes(landed))f.r.traits.onArenaRecovery?.(f);
+ if(f.landingMove){
+  const m=f.landingMove;
+  f.landingMove=null;
+  if(g.t<m.until&&!f.stun){
+   blast(g,f,f.x,f.y+m.offsetY,m.radius,m.damage,m.force);
+   fx(g,f.x,f.y+m.offsetY,m.visual,f.r.col,m.radius,19);
+  }
+ }
  if((!f.r.traits.arenaRecoveryOnly||!g.extra.includes(landed))&&
     !(landed.noOwnerRecovery&&landed.owner===f.i))f.recover=false;
  f.walk=false;f.airDodge=false;f.coyote=0;f.wall=0
  }
  }
  if(f.y>floorY&&f.y<floorY+102&&!f.stun&&f.ground<0&&!f.wall&&(Math.abs(f.x-edge)<29||Math.abs(f.x-endX)<29)&&f.prev.y!==1){
- f.ledge=39;f.ifr=29;f.vy=f.vx=0;f.y=floorY+59;f.x=f.x<720?edge-19:endX+19;f.recover=false;f.airDodge=false
+ f.ledge=39;f.ifr=29;f.vy=f.vx=0;f.y=floorY+59;f.x=f.x<720?edge-19:endX+19;f.recover=false;f.airDodge=false;f.r.traits.onArenaRecovery?.(f)
  }
  const water=f.r.traits.waterStep;
  if(water&&!f.walk&&f.y>floorY+water.depth&&f.vy>0&&!f.stun&&
@@ -576,6 +586,7 @@ function step(g,input){
  for(let k of ['stun','ifr','drop','parry','blink','cool','pose','badge','reflect','dodge','boost','wall','ultTime','lastHit','comboT','chainT','coyote'])if(f[k]>0)f[k]--;
  if(f.stance>0)f.stance--;
  if(f.favor>0)f.favor--;
+ if(f.landingMove&&g.t>=f.landingMove.until)f.landingMove=null;
  f.r.traits.onTick?.(g,f);
  if(f.intercessionCooldown>0)f.intercessionCooldown--;
  if(f.barrierTime>0&&--f.barrierTime===0){
