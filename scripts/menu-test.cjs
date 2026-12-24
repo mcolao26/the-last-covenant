@@ -58,6 +58,43 @@ function runMenus(root){
   Net.room=null;Net.self=null;
   console.log('Jesus render hooks and online host-to-guest snapshot round-trip passed.');
  }
+
+ {
+  const mk=(id=2)=>{const g=makeMatch(0,1,[id,7],[0,0],{...baseRules,hazards:0});g.intro=0;return g};
+  Net.self='b';Net.room={lineup:[{id:'a',name:'Mary',skin:0},{id:'b',name:'Guest',skin:0}]};
+  const roundtrip=g=>unpack(JSON.parse(JSON.stringify(pack(g))));
+  let g=mk(),f=g.p[0];special(g,f,0,0);let guest=roundtrip(g);assert.equal(guest.p[0].cast.duration,5);draw(guest);
+  g.events[0].fn();guest=roundtrip(g);assert.equal(guest.shots[0].visual,'mary-star');draw(guest);
+  g=mk();f=g.p[0];special(g,f,1,0);draw(roundtrip(g));shoot(g,g.p[1],'wave',f.x+10,f.y-f.size*.48,-10,0,5,12,40);shots(g);guest=roundtrip(g);assert(guest.fx.some(o=>o.kind==='mary-reflect'));draw(guest);
+  g=mk();f=g.p[0];special(g,f,0,-1);draw(roundtrip(g));f.vy=10;draw(roundtrip(g));
+  g=mk();f=g.p[0];special(g,f,0,1);draw(roundtrip(g));g.events[0].fn();guest=roundtrip(g);assert.equal(guest.p[0].barrierTime,180);assert.equal(guest.p[0].intercessionCooldown,90);draw(guest);
+  harm(g,g.p[1],f,10,1);guest=roundtrip(g);assert.equal(guest.p[0].barrierTime,0);assert(guest.fx.some(o=>o.kind==='mary-shield-break'));draw(guest);
+  g=mk();f=g.p[0];for(let j=0;j<3;j++){attack(g,f,'light',0,j-1);f.attack.age=4;draw(roundtrip(g))}
+  for(const type of ['heavy','grab']){attack(g,f,type,0,0,56);f.attack.age=10;draw(roundtrip(g))}
+  g=mk();f=g.p[0];ultimate(g,f);g.cin.t=45;draw(roundtrip(g));g.cin=null;unleash(g,f);guest=roundtrip(g);assert.equal(guest.shots.length,6);draw(guest);g.events[0].fn();guest=roundtrip(g);assert.equal(guest.shots.length,12);draw(guest);g.events[1].fn();guest=roundtrip(g);assert(guest.fx.some(o=>o.kind==='mary-heal'));draw(guest);
+  // Capture actual sprite source rectangles and destination geometry, not only bobbing.
+  const oldImg=img,oldRun=runSprite,oldMotion=prefs.motion;
+  try{
+   prefs.motion=true;
+   let calls=0,rects=[];
+   img=(key,...args)=>{rects.push([key,...args])};
+   runSprite=(...args)=>{calls++;oldRun(...args)};
+   for(const r of roster){
+    g=mk(r.id);f=g.p[0];Object.assign(f,{vx:7,face:1,ground:0});g.t=5;
+    rects=[];renderFighter(g,f);const first=rects.filter(r=>r[0]==='f'+f.id);
+    assert(first.length>10);assert(first.every(r=>r.slice(1).every(Number.isFinite)));
+    g.t=12;rects=[];renderFighter(roundtrip(g),roundtrip(g).p[0]);const second=rects.filter(r=>r[0]==='f'+f.id);
+    assert(second.length>10);assert.notDeepEqual(first,second);
+    let count=calls;f.ground=-1;renderFighter(g,f);assert.equal(calls,count);
+    f.ground=0;f.stun=1;renderFighter(g,f);assert.equal(calls,count);
+    f.stun=0;attack(g,f,'light',0,0);renderFighter(g,f);assert.equal(calls,count);
+    f.attack=null;f.cool=0;f.pose=0;f.face=-1;renderFighter(g,f);assert.equal(calls,count+1);
+    prefs.motion=false;renderFighter(g,f);assert.equal(calls,count+1);prefs.motion=true;
+   }
+  }finally{img=oldImg;runSprite=oldRun;prefs.motion=oldMotion}
+  Net.room=null;Net.self=null;
+  console.log('Mary effects and 16 alternating running sprite paths passed host-to-guest rendering checks.');
+ }
  draw=()=>{};
  const samples=[];
  const snap=(label,expected)=>{

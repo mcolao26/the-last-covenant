@@ -148,6 +148,74 @@ console.log('Moses: startup and interruption, locust knockback, recovery, tablet
  attack(g,f,'grab',0,0);assert.equal(f.attack.power,11);assert.equal(f.attack.start,5);
 }
 console.log('Jesus: ratings, startup, travel, animation effects, counter protection, recovery, edge limit, ultimate and melee passed.');
+
+{
+ const mk=(opts={})=>{const g=makeMatch(0,1,[2,7],[0,0],{...baseRules,hazards:0,items:0,...opts});g.intro=0;return g};
+ const tick=(g,c={})=>step(g,[c,{}]);
+ const advance=(g,n)=>{for(let i=0;i<n;i++)tick(g)};
+ const close=(a,b)=>assert(Math.abs(a-b)<1e-8,a+' != '+b);
+ let g=mk(),[f,b]=g.p;
+ assert.deepEqual(f.r.stats,[5,8,3,8,10,7]);assert.equal(f.size,111);
+ special(g,f,0,0);assert.equal(f.cool,36);assert.equal(f.cast.duration,5);
+ advance(g,4);assert.equal(g.shots.length,0);tick(g);assert.equal(g.shots.length,3);
+ for(const [i,o] of g.shots.entries()){
+  assert.equal(o.power,7);assert.equal(o.size,23);assert.equal(o.vx,10);assert.equal(o.vy,(i-1)*3);
+  assert.equal(o.age+o.life,48);assert.equal(o.vx*(o.age+o.life),480);assert.equal(o.force,.85);
+ }
+ g=mk();[f,b]=g.p;special(g,f,0,0);harm(g,b,f,10,-1);g.stop=0;advance(g,7);assert.equal(g.shots.length,0);
+ // Mantle's immediate attack and reflection window.
+ g=mk();[f,b]=g.p;b.x=f.x+80;special(g,f,1,0);
+ assert.equal(f.cool,48);assert.equal(f.reflect,22);assert.equal(f.vx,9);close(b.dmg,9*.97);
+ assert(g.fx.some(o=>o.kind==='nova'&&o.size===110));
+ g=mk();[f,b]=g.p;special(g,f,1,0);
+ advance(g,21);assert.equal(f.reflect,1);tick(g);assert.equal(f.reflect,0);
+ g=mk();[f,b]=g.p;special(g,f,1,0);
+ const incoming=shoot(g,b,'fire',f.x+10,f.y-f.size*.48,-10,2,10,20,40);
+ shots(g);assert.equal(incoming.f,f);close(incoming.vx,13);assert.equal(incoming.vy,-2);assert.equal(incoming.life,67);assert.equal(f.dmg,0);assert(g.fx.some(o=>o.kind==='mary-reflect'));
+ assert(!harm(g,b,f,12,1));assert.equal(f.dmg,0);f.ifr=0;assert(harm(g,b,f,12,1,.58,1,'ult'));
+ for(const opts of [{ult:true},{wall:true},{structure:'tablet'},{protected:true},{}]){
+  g=mk();[f,b]=g.p;special(g,f,1,0);
+  const owner=Object.keys(opts).length?b:null;
+  const o=shoot(g,owner,'star',f.x+10,f.y-f.size*.48,-10,0,10,20,40,opts);
+  shots(g);assert.equal(o.f,owner);assert(f.dmg>0);
+ }
+ for(const friendly of [0,1]){
+  g=makeMatch(0,1,[2,7,1,3],[0,0,0,0],{...baseRules,hazards:0,team:1,friendly});
+  f=g.p[0];const ally=g.p[2];special(g,f,1,0);
+  const o=shoot(g,ally,'star',f.x+10,f.y-f.size*.48,-10,0,10,20,40);
+  shots(g);assert.equal(o.f,ally);assert.equal(f.dmg>0,!!friendly);
+ }
+ // Grace and ascent preserve lift while using the approved radius and force.
+ g=mk();[f,b]=g.p;b.x=f.x+65;special(g,f,0,-1);
+ close(f.vy,-25.4);assert.equal(Math.abs(f.vx),9);assert.equal(f.cool,36);assert(f.recover);
+ close(b.dmg,8*.97);assert.equal(f.r.recovery.burstForce,.85);assert(g.fx.some(o=>o.kind==='nova'&&o.size===105));
+ const recoveryV=f.vy;special(g,f,0,-1);assert.equal(f.vy,recoveryV);
+ for(const [stun,down,cap] of [[0,0,18],[1,0,23],[0,1,23]]){
+  g=mk();f=g.p[0];Object.assign(f,{x:700,y:100,ground:-1,vx:0,vy:23,stun,prev:{y:down}});
+  physics(g,f);assert.equal(f.vy,cap);
+ }
+ g=mk();f=g.p[0];Object.assign(f,{y:100,ground:-1,vy:1,vx:0});physics(g,f);close(f.vy,1.39);
+ // Intercession starts after six ticks, is one hit only and can't be refreshed.
+ const shield=()=>{const g=mk(),f=g.p[0];special(g,f,0,1);assert.equal(f.cool,90);advance(g,5);assert.equal(f.barrier,0);tick(g);assert.equal(f.barrier,1);assert.equal(f.barrierTime,179);assert.equal(f.intercessionCooldown,89);return g};
+ g=shield();[f,b]=g.p;assert(!harm(g,b,f,12,1));assert.equal(f.dmg,0);assert.equal(f.barrier,0);assert.equal(f.barrierTime,0);assert(g.fx.some(o=>o.kind==='mary-shield-break'));
+ assert(harm(g,b,f,12,1));assert.equal(f.cool,0);const old=f.intercessionCooldown;special(g,f,0,1);assert.equal(f.cast,null);assert.equal(f.intercessionCooldown,old);
+ g=shield();[f,b]=g.p;assert(harm(g,b,f,12,1,.58,1,'grab'));assert.equal(f.barrier,1);
+ g=shield();[f,b]=g.p;assert(harm(g,b,f,12,1,.58,1,'ult'));assert.equal(f.barrier,1);
+ g=shield();f=g.p[0];advance(g,89);assert.equal(f.intercessionCooldown,0);assert.equal(f.barrierTime,90);special(g,f,0,1);assert.equal(f.cast,null);advance(g,89);assert.equal(f.barrierTime,1);tick(g);assert.equal(f.barrierTime,0);assert.equal(f.barrier,0);assert(g.fx.some(o=>o.kind==='mary-shield-fade'));special(g,f,0,1);assert.equal(f.cast.duration,6);
+ g=mk();[f,b]=g.p;special(g,f,0,1);knockout(g,f);advance(g,7);assert.equal(f.barrier,0);assert.equal(f.cast,null);
+ // Two staggered radial rings, exact projectile settings, burst and capped heal.
+ g=mk();[f,b]=g.p;f.dmg=40;b.ifr=1000;b.x=1020;ultimate(g,f);assert.equal(g.cin.t,90);assert.equal(f.ultTime,62);
+ advance(g,89);assert.equal(g.shots.length,0);tick(g);assert.equal(g.shots.length,6);assert.equal(g.events[0].delay,10);assert.equal(g.events[1].delay,36);
+ for(const o of g.shots){close(Math.hypot(o.vx,o.vy),11);assert.equal(o.power,12);assert.equal(o.size,36);assert.equal(o.life,60);assert.equal(o.force,1.18);assert(o.ult&&o.pierce)}
+ advance(g,9);assert.equal(g.shots.length,6);tick(g);assert.equal(g.shots.length,12);const second=g.shots[6];close(second.vx,11*Math.cos(Math.PI/6));close(second.vy,5.5);
+ advance(g,25);assert.equal(f.dmg,40);b.ifr=0;b.x=f.x+80;b.y=f.y;b.vx=b.vy=0;tick(g);close(f.dmg,15);assert(g.fx.some(o=>o.kind==='nova'&&o.size===275));assert(g.fx.some(o=>o.kind==='mary-heal'));assert(b.dmg>=28*.97-1e-8);
+ g=mk();f=g.p[0];f.dmg=10;ultimate(g,f);advance(g,90);g.events[1].fn();assert.equal(f.dmg,0);
+ // No normal-attack gameplay stats changed.
+ g=mk();f=g.p[0];for(const power of [6,8,10]){attack(g,f,'light',0,0);assert.equal(f.attack.power,power);assert.equal(f.attack.reach,100);assert.equal(f.attack.start,3)}
+ attack(g,f,'heavy',0,0,56);close(f.attack.power,21.84);assert.equal(f.attack.reach,129);assert.equal(f.attack.start,9);
+ attack(g,f,'grab',0,0);assert.equal(f.attack.power,11);assert.equal(f.attack.reach,75);assert.equal(f.attack.start,5);
+}
+console.log('Mary: ratings, stars, mantle reflection and exclusions, Grace, ascent, Intercession, Magnificat, and melee passed.');
 console.log('Fighter registry and editable projectile values passed.');
 for(const r of roster){
  for(let m=0;m<4;m++){

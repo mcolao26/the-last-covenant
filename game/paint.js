@@ -1,7 +1,7 @@
 'use strict';
 const canvas=document.querySelector('#field'),ct=canvas.getContext('2d',{alpha:false});
 const TAU=Math.PI*2,art={};
-const fighterVisuals={moses:mosesVisuals,jesus:jesusVisuals};
+const fighterVisuals={moses:mosesVisuals,jesus:jesusVisuals,mary:maryVisuals};
 function loadImage(k){if(!art[k]){let a=art[k]=new Image();a.src='art/'+k+'.webp'}return art[k]}
 function img(k,...args){let a=loadImage(k);if(a.tagName==='CANVAS'||a.complete&&a.naturalWidth)ct.drawImage(a,...args)}
 function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>a.background)].forEach(loadImage)}
@@ -125,7 +125,7 @@ function renderFighter(g,f){
  let airborne=f.ground<0,moving=Math.abs(f.vx)>2.9;
  const visual=fighterVisuals[f.r.visualStyle];
  let a=f.attack;let pose=f.stun?2:f.pose||f.hold||a&&a.age>=a.start-1||f.dash?1:airborne?2:moving?3:0;
- let yoff=!prefs.motion?0:pose===3?-Math.abs(Math.sin(t*.31))*8:pose===0?1.65*Math.cos(t*.07):0;
+ let yoff=!prefs.motion?0:pose===3?0:pose===0?1.65*Math.cos(t*.07):0;
  if(!airborne){
  ct.save();ct.translate(x,y);ct.scale(1,.19);circle(0,0,h*.44,'#061020aa',c,2.3);ct.restore()
  }
@@ -144,11 +144,12 @@ function renderFighter(g,f){
  if(f.blink>0)ct.filter='brightness(2.6)';
  let angle=f.dodge?t*.43:f.stun?-.33*Math.sign(f.vx):a&&a.age>=a.start?d*(a.y*.39+.09):f.hold?-.18*d:0;
  ct.translate(x,y-h*.47+yoff);ct.rotate(angle);
- sprite(f.id,pose,0,h*.47,h,d,f.skin)
+ if(pose===3&&prefs.motion&&!f.guard&&!f.dodge&&!f.ultTime&&!f.attack&&!f.cast)runSprite(g,f,0,h*.47);
+ else sprite(f.id,pose,0,h*.47,h,d,f.skin)
  }
  ct.restore();
  visual?.fighter?.(g,f);
- if(f.guard||f.reflect||f.barrier){
+ if(f.guard||f.reflect&&!f.r.traits.restrictedReflection||f.barrier&&!f.barrierTime){
  const radius=h*.68*(f.guard?.72+.28*f.shield/100:1);
  circle(x,y-h*.48,radius,c+'2b',f.parry||f.reflect?'#fffabc':c,4);circle(x,y-h*.48,radius-5,null,'#fff7d399',1.7)
  }

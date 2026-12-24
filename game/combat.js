@@ -11,6 +11,7 @@ function fighter(id,i,lv,team,g,boss=-1) {
 }
 function place(g,f,x,first=false){
  if(f.cast)f.cast=null;
+ if(f.r.specials.down.canCast){f.barrierTime=0;f.intercessionCooldown=0}
  const {floorY,edge,endX}=stageBounds(g);
  if(first)x=clamp(x,edge,endX);
  Object.assign(f,{x,y:first?floorY:208,vx:0,vy:0,face:x<720?1:-1,stun:0,ifr:first?0:112,blink:0,cool:0,shield:100,guard:0,drop:0,wall:0,ledge:0,recover:false,jumps:0,walk:false,attack:null,grabbed:null,hold:0,boost:0,parry:0,reflect:0,dodge:0,ultTime:0,burn:0,barrier:0,last:null,lastHit:0,ground:first?0:-1,airDodge:false,flying:0,prev:{},counter:0,charge:0,specialName:'',badge:0,water:0})
@@ -48,15 +49,24 @@ function shoot(g,f,kind,x,y,vx,vy,power,size,life,opts={}){
  const o={f,kind,x,y,vx,vy,power,size,life,age:0,col:f?.r.col||'#ffb64e',hit:new Set(),...opts};g.shots.push(o);return o
 }
 function after(g,delay,fn){g.events.push({delay,fn})}
-function harm(g,f,b,power,dir,up=.58,force=1,kind='normal'){
+// Restricted reflections exclude hazards, allies (even with friendly fire), ultimates and structures.
+function canReflectProjectile(f,o){
+ return !f.r.traits.restrictedReflection||!!(o.f&&o.f!==f&&o.f.team!==f.team&&!o.ult&&!o.wall&&!o.structure&&!o.protected);
+}
+function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null){
  if(!alive(b)||b.ifr>0||b.dodge>0||b.ultTime>0||f===b)return false;
  const grab=kind==='grab',ultimate=kind==='ult',c=f?.r.col||'#ffdb88';
- if(!grab&&(b.parry>0||b.reflect>0||b.barrier||b.guard)){
+ const reflect=b.reflect>0&&(!b.r.traits.restrictedReflection||(!ultimate&&(!projectile||canReflectProjectile(b,projectile))));
+ const barrier=b.barrier&&!(ultimate&&b.barrierTime>0);
+ if(!grab&&(b.parry>0||reflect||barrier||b.guard)){
   sound('parry');fx(g,b.x,b.y-57,'ring','#aff7ff',92);
-  if(b.parry>0||b.reflect>0){
+  if(b.parry>0||reflect){
    charge(g,b,3);b.ifr=12;
-   if(f){f.stun=19;if(b.r.traits.counter&&b.reflect>0){const counter=b.r.traits.counter;b.boost=counter.boostFrames;harm(g,b,f,power+counter.bonusDamage,-dir,counter.lift,counter.force,'grab')}}
-  }else if(b.barrier)b.barrier=0;
+   if(f){f.stun=19;if(b.r.traits.counter&&reflect){const counter=b.r.traits.counter;b.boost=counter.boostFrames;harm(g,b,f,power+counter.bonusDamage,-dir,counter.lift,counter.force,'grab')}}
+  }else if(barrier){
+    b.barrier=0;
+    if(b.barrierTime>0){b.barrierTime=0;fx(g,b.x,b.y-b.size*.5,"mary-shield-break",b.r.col,b.size*.68,24)}
+   }
   else{b.shield-=power*2.3;b.vx+=dir*3;if(b.shield<=0){b.guard=0;b.stun=75;b.shield=25;fx(g,b.x,b.y-70,'nova','#ffe7b8',96)}}
   return false
  }
@@ -122,9 +132,11 @@ function platform(g,f,tile,w=154){
 function special(g,f,x,y){
  const m=y<0?2:y>0?3:x?1:0;
  if(m===2&&f.recover)return;
+ const move=f.r.specials[specialKeys[m]];
+ if(move.canCast&&!move.canCast(f))return;
  if(f.ifr>28)f.ifr=0;
  if(x)f.face=x;
- const d=f.face,move=f.r.specials[specialKeys[m]];
+ const d=f.face;
  f.cool=move.cooldown;f.pose=move.poseFrames??17;f.specialName=move.name;f.badge=40;
 
  const execute=()=>{
@@ -145,7 +157,7 @@ function special(g,f,x,y){
   }
   move.execute?.({g,f,x,y,d,a,b,projectile,burst,spawnProjectile,areaAttack,fx,after,alive,rand,platform});
   if(m===2){
-   burst({radius:f.r.recovery.burstRadius,damage:f.r.recovery.burstDamage});
+   burst({radius:f.r.recovery.burstRadius,damage:f.r.recovery.burstDamage,force:f.r.recovery.burstForce??1});
    fx(g,a,b,'rise',f.r.col,90,25);
   }
  };
@@ -201,9 +213,9 @@ function shots(g){
   if(o.wall&&!o.blockRadius)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
   for(const b of o.f?enemies(g,o.f):g.p.filter(alive)){
    if(o.hit.has(b)||b.ifr||b.dodge||Math.abs(o.x-b.x)>o.size+b.size*.19||Math.abs(o.y-b.y+b.size*.48)>o.size+b.size*.4)continue;
-   if(!o.ult&&(b.reflect>0||b.parry>0)&&o.vx){o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');if(b.r.traits.counter)b.boost=b.r.traits.counter.boostFrames;break}
+   if(!o.ult&&(b.parry>0||(b.reflect>0&&canReflectProjectile(b,o)))&&o.vx){if(b.r.traits.restrictedReflection&&b.reflect>0&&canReflectProjectile(b,o))fx(g,o.x,o.y,'mary-reflect',b.r.col,75,20);o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');if(b.r.traits.counter)b.boost=b.r.traits.counter.boostFrames;break}
    o.hit.add(b);
-   let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell');
+   let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell',o);
    if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
    if(got&&o.pull&&b.boss<0){b.vx=(o.f.x-b.x)*.065;b.vy=-5;b.stun=30}
    if(!o.pierce&&!o.wall){o.life=0;break}
@@ -314,7 +326,8 @@ function physics(g,f){
  let old=f.y;
  f.x+=f.vx;
  if(f.boss>=0){const p=bossDefinitions[f.boss].edgePadding;f.x=clamp(f.x,edge+p,endX-p)}
- f.vy=Math.min(23,f.vy+(f.vy>0&&!f.stun?(f.r.traits.fallingGravity??.695):.695)*g.rules.gravity);f.y+=f.vy;
+ const fallCap=!f.stun&&f.prev.y!==1?(f.r.traits.fallingSpeedCap??23):23;
+ f.vy=Math.min(fallCap,f.vy+(f.vy>0&&!f.stun?(f.r.traits.fallingGravity??.695):.695)*g.rules.gravity);f.y+=f.vy;
  const plat=g.plats[f.ground];
  if(plat&&Math.abs(old-plat.y)<6&&f.x>=plat.x-6&&f.x<=plat.x+plat.w+6&&f.vy>=0){f.y=plat.y;f.vy=0;return}
  if(f.ground>=0){f.coyote=6;f.jumps=1}f.ground=-1;
@@ -425,6 +438,10 @@ function step(g,input){
  if(f.out)continue;
  if(f.spawn){if(--f.spawn===0)place(g,f,620+f.i*62);continue}
  for(let k of ['stun','ifr','drop','parry','blink','burn','cool','pose','badge','reflect','dodge','boost','wall','ultTime','lastHit','comboT','chainT','coyote'])if(f[k]>0)f[k]--;
+ if(f.intercessionCooldown>0)f.intercessionCooldown--;
+ if(f.barrierTime>0&&--f.barrierTime===0){
+  if(f.barrier){f.barrier=0;fx(g,f.x,f.y-f.size*.5,"mary-shield-fade",f.r.col,f.size*.68,18)}
+ }
  if(f.burn>0)f.dmg+=.05;
  if(!f.guard)f.shield=Math.min(100,f.shield+.36);
  charge(g,f,g.train&&g.freeMeter&&!f.i&&!f.cool?100:.01);
