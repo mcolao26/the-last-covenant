@@ -5,28 +5,20 @@ defineArena({
   name: "Noah’s Ark",
   ref: "Genesis 6–8",
   bio: "A wooden ark bears Noah’s household and the animals above the flooded earth.",
-  hazard: "Heavy waves wash over the deck.",
+  hazard: "The ark grounds, revealing a rock shelf beside the hull.",
   background: "a7",
   music: "ark",
   tile: 3,
-  floor: {x: 213, y: 588, width: 1014},
+  floor: {x: 283, y: 644, width: 850, style: "hull"},
   platforms: [
-    {x: 534, y: 421, width: 372},
-    {x: 280, y: 282, width: 211},
-    {x: 940, y: 282, width: 211}
+    {x: 289, y: 492, width: 276, style: "deck"},
+    {x: 657, y: 492, width: 476, style: "deck"},
+    {x: 333, y: 341, width: 498, style: "deck"},
+    {x: 920, y: 341, width: 212, style: "deck"}
   ],
-  hazards: {
-    warning: {
-      cycle: 685,
-      trigger: 598,
-      duration: 87,
-      message: "Breaking wave",
-      target: {x: 720},
-      projectiles: [
-        {kind: 15, x: -60, y: 531, vx: 10, vy: 0, damage: 10, size: 67, lifetime: 159}
-      ],
-      sound: "water"
-    }
-  },
-  ambience: {particleColor: "#ffe68a94"}
+  shift: {at: 1740, warning: 165, duration: 130, cue: "Land ahead", message: "The ark comes to rest", sound: "earth", effect: "ground",
+    add: [{x: 1112, y: 532, width: 223, rise: 37, solid: true, style: "rock", arrival: {y: 110}}]},
+  itemSpots: [448, 608, 825, 1040],
+  hazards: {},
+  ambience: {particleColor: "#c5fcff99", rain: {cycle: 108000, from: 0, to: 1740}}
 });

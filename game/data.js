@@ -9,7 +9,7 @@ if (bossDefinitions.length !== 4 || Array.from(bossDefinitions).some(b => !b)) t
 const bosses=bossDefinitions.map(b=>b.name),bossArena=bossDefinitions.map(b=>b.arenaId),bossKit=bossDefinitions.map(b=>b.fighterId);
 const modes=['Battle','Arcade','Survival','Boss Battles','Training','Archives','Settings'];
 const colors=['#5ad8ff','#ff665e','#83eb91','#e6a0ff'];
-const items=['Manna','David’s Sling','Samson’s Jawbone','Shield of Faith','Jericho Horn','Mustard Seed','Loaves and Fishes','Flaming Sword'];
+const items=['Manna','David’s Sling','Samson’s Jawbone','Shield of Faith','Jericho Horn','Mustard Seed','Loaves and Fishes','Flaming Sword','Shepherd’s Pouch','Coil of Rope','Water Jar'];
 const awards=[['Against All Odds','Win a one against three battle.'],['Giant Slayer','Defeat Goliath as David.'],['Let My People Go','Win at the Red Sea as Moses.'],['Strongest Man Alive','Score three KOs with one Samson ultimate.'],['Faith Can Move Mountains','Win after reaching 250% damage.'],['In Seven Days','Win seven matches in a row.'],['The Chosen One','Defeat three level ten opponents.'],['Thou Shalt Not Fall','Win without losing a life.']];
 const buttons={left:'KeyA',right:'KeyD',up:'KeyW',down:'KeyS',jump:'Space',light:'KeyJ',heavy:'KeyK',special:'KeyL',guard:'ShiftLeft',grab:'KeyU',ult:'KeyI'};
 const labels=['Move left','Move right','Aim up','Down / fast fall','Jump / double jump','Light attack','Hold heavy attack','Special + direction','Shield / dodge','Grab / throw','Revelation'];

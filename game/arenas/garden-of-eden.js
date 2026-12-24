@@ -5,16 +5,20 @@ defineArena({
   name: "Garden of Eden",
   ref: "Genesis 2–3",
   bio: "A river flows out from the garden where the tree of life and the tree of knowledge grow.",
-  hazard: "Vines grow into temporary pathways.",
+  hazard: "The eastern canopy closes, shifting the fight toward the river.",
   background: "a8",
   music: "eden",
   tile: 4,
-  floor: {x: 213, y: 588, width: 1014},
+  floor: {x: 183, y: 582, width: 449, style: "bank"},
+  spawns: [405, 1040, 545, 900],
   platforms: [
-    {x: 305, y: 408, width: 269},
-    {x: 865, y: 408, width: 269},
-    {x: 595, y: 270, width: 250, visibility: {cycle: 780, visibleFrom: 330}}
+    {x: 808, y: 582, width: 449, solid: true, style: "bank"},
+    {x: 558, y: 607, width: 326, ledge: true, style: "root"},
+    {x: 324, y: 414, width: 262, style: "root"},
+    {x: 561, y: 321, width: 287, style: "root"},
+    {x: 846, y: 414, width: 244, before: true, style: "root"}
   ],
+  shift: {at: 1530, warning: 160, cue: "The eastern path is closing", message: "The way is guarded", effect: "guard"},
   hazards: {},
   ambience: {particleColor: "#ffe68a94"}
 });

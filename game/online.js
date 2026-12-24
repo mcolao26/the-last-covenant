@@ -22,7 +22,7 @@ function syncLobby(){
 }
 function matchRules(r){return {...baseRules,time:r.settings.time,lives:r.settings.lives,hazards:r.settings.hazards,items:r.settings.items,rate:r.settings.rate,team:0}}
 function onlineBegin(r){
- Net.mid=r.match;Net.result=false;Net.signature='';Net.last=-1;Net.lastSound=0;Net.soundSeq=0;Net.sounds=[];Net.remote={};Net.visual=null;Net.received=0;Net.press=0;Net.pulse=0;Net.oldMask=0;Net.mask=0;
+ Net.mid=r.match;Net.result=false;Net.signature='';Net.last=-1;Net.lastSound=0;Net.soundSeq=0;Net.sounds=[];Net.remote={};Net.visual=null;Net.received=0;Net.press=0;Net.pulse=0;Net.oldMask=0;Net.mask=0;Net.impactTick=-1;Net.impactUntil=0;Net.impact=null;
  clearInput();mode=0;fromPause=false;
  let g=game=makeMatch(0,r.settings.stage,r.lineup.map(p=>p.fighter),r.lineup.map(p=>p.level),matchRules(r));
  g.localIndex=r.lineup.findIndex(p=>p.id===Net.self);
@@ -32,10 +32,12 @@ function onlineBegin(r){
  draw(g)
 }
 function onlineSound(k){if(Net.room&&Net.host&&screen==='play'&&!Net.result){Net.sounds.push([++Net.soundSeq,k]);if(Net.sounds.length>32)Net.sounds.shift()}}
-const renderF=['id','i','lv','team','boss','size','x','y','face','vx','vy','meter','dmg','lives','score','kos','falls','total','peak','shield','stun','ifr','blink','dodge','guard','parry','reflect','burn','boost','stance','favor','shots','charges','pullUntil','barrier','barrierTime','hitCount','builds','intercessionCooldown','ultTime','out','spawn','ground','walk','recover','jumps','landingMove','cast','step','hold','pose','dash','badge','specialName','hp','skin','comboT','combo','best'];
+const renderF=['id','i','lv','team','boss','size','x','y','face','vx','vy','meter','dmg','lives','score','kos','falls','total','peak','shield','stun','ifr','blink','dodge','guard','parry','reflect','burn','boost','stance','favor','shots','charges','pullUntil','barrier','barrierTime','hitCount','builds','intercessionCooldown','ultTime','out','spawn','ground','walk','recover','jumps','landingMove','cast','step','hold','pose','dash','badge','specialName','hp','skin','comboT','combo','best','pendingKO','heldItem','rope'];
 function take(o,fields){return Object.fromEntries(fields.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]))}
 function pack(g){
- return {hostHidden:document.hidden,...take(g,['mode','stage','boss','wave','train','rules','t','intro','stop','shake','flash','slow','focus','over','finish','clock','callout','callT','finalMusic','boxes','sudden']),p:g.p.map(f=>({...take(f,renderF),attack:f.attack?take(f.attack,['age','start','span','type','d','y','reach','air']):null})),plats:g.plats,loot:g.loot,warn:g.warn,shots:g.shots.slice(-100).map(o=>({...take(o,['kind','x','y','vx','vy','size','life','age','col','ult','spin','visual','trapArmFrames','triggerRadius','explosionRadius']),owner:o.f?.i??0})),fx:g.fx.slice(-100),cin:g.cin?{t:g.cin.t,i:g.cin.f.i}:null,acks:Object.fromEntries(Object.entries(Net.remote).map(([k,v])=>[k,v.pulse]))}
+ const recent=g.lastImpact&&g.t-g.lastImpact.at<=30?g.lastImpact:null;
+ return {hostHidden:document.hidden,...take(g,['mode','stage','boss','wave','train','rules','t','intro','stop','shake','flash','slow','focus','over','finish','clock','callout','callT','finalMusic','boxes','sudden','weather','slicks']),impact:recent,
+  p:g.p.map(f=>({...take(f,renderF),attack:f.attack?take(f.attack,['age','start','span','type','d','y','reach','air']):null})),plats:g.plats,loot:g.loot,warn:g.warn,shots:g.shots.slice(-100).map(o=>({...take(o,['kind','x','y','vx','vy','size','life','age','col','ult','spin','visual','trapArmFrames','triggerRadius','explosionRadius']),owner:o.f?.i??0})),fx:g.fx.slice(-100),cin:g.cin?{t:g.cin.t,i:g.cin.f.i}:null,acks:Object.fromEntries(Object.entries(Net.remote).map(([k,v])=>[k,v.pulse]))}
 }
 function unpack(s){
  if(!s||!Array.isArray(s.p)||s.p.length!==Net.room.lineup.length||!Array.isArray(s.plats)||!Array.isArray(s.shots)||!Array.isArray(s.fx))return null;
@@ -67,6 +69,9 @@ function receiveSnapshot(d){
  if(!d.snapshot||d.snapshotSeq===Net.last)return;
  const s=unpack(d.snapshot);if(!s)return;
  Net.last=d.snapshotSeq;Net.received=performance.now();
+ if(s.impact&&s.impact.at>Net.impactTick){
+  Net.impact=s.impact;Net.impactTick=s.impact.at;Net.impactUntil=Net.received+1000*8/60;
+ }
  if(s.acks?.[Net.self]===Net.pulse)Net.press=0;
  const old=Net.visual;
  if(old)for(let i=0;i<s.p.length;i++){const f=s.p[i],p=old.p[i];if(!f.out&&!f.spawn&&!p.out&&!p.spawn&&Math.hypot(f.x-p.x,f.y-p.y)<180){f.netX=p.netX??p.x;f.netY=p.netY??p.y}}
@@ -81,7 +86,9 @@ function onlineFrame(now,dt){
    if(!Net.result){acc+=dt*game.rules.speed;while(acc>=1000/60){acc-=1000/60;step(game,hostControls());if(game.finish&&!game.over){onlineResult();break}}}draw(game)
  }else{
    if(!Net.result)guestSample();
-   if(Net.visual){const s=Net.visual,alpha=1-Math.exp(-dt/42),orig=s.p.map(f=>[f.x,f.y]);for(const f of s.p){f.netX=f.netX===undefined?f.x:f.netX+(f.x-f.netX)*alpha;f.netY=f.netY===undefined?f.y:f.netY+(f.y-f.netY)*alpha;f.x=f.netX;f.y=f.netY}draw(s);s.p.forEach((f,i)=>{[f.x,f.y]=orig[i]})}
+   if(Net.visual){const s=Net.visual,alpha=1-Math.exp(-dt/42),orig=s.p.map(f=>[f.x,f.y]);for(const f of s.p){f.netX=f.netX===undefined?f.x:f.netX+(f.x-f.netX)*alpha;f.netY=f.netY===undefined?f.y:f.netY+(f.y-f.netY)*alpha;f.x=f.netX;f.y=f.netY}
+    s.impact=now<Net.impactUntil?Net.impact:null;draw(s);s.p.forEach((f,i)=>{[f.x,f.y]=orig[i]})
+   }
  }
  const age=Net.host?0:now-Net.received,waiting=!Net.host&&(!Net.received||age>1800||Net.visual?.hostHidden);
  const banner=$('#netbanner');if(banner){banner.hidden=!waiting||Net.result;banner.textContent=Net.visual?.hostHidden?'Host tab is inactive. Waiting for host…':Net.received?'Waiting for host to reconnect…':'Waiting for host…'}

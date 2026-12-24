@@ -716,25 +716,74 @@ for(const [i,a] of arenas.entries()){
  assert.equal(g.plats.length,1+a.platforms.length);assert.equal(g.warn,null);assert.equal(g.shots.length,0);
 }
 {
- const mk=id=>makeMatch(0,id,[0,1],[0,0],{...baseRules,hazards:1,items:0});
- let g=mk(0),a=arenas[0],h=a.hazards.warning;
- g.t=h.trigger;world(g);assert.equal(g.warn.until,h.trigger+h.duration);
- g.t=g.warn.until;world(g);assert.equal(g.shots.length,2);
- assert.deepEqual(g.shots.map(o=>o.power),h.projectiles.map(p=>p.damage));
- const original=h.projectiles[0].damage;
- try {
-  h.projectiles[0].damage=22;
-  g=mk(0);g.t=h.trigger;world(g);g.t=g.warn.until;world(g);assert.equal(g.shots[0].power,22);
- } finally {h.projectiles[0].damage=original}
- const base=a.floor.width;
- try {a.floor.width=900;g=mk(0);assert.equal(g.plats[0].w,900);assert.equal(stageBounds(g).endX,a.floor.x+900)}
- finally {a.floor.width=base}
- g=mk(4);g.t=arenas[4].hazards.collapse.at;terrain(g);world(g);assert.equal(g.plats.length,1);assert.equal(g.callout,'The walls fall!');
- g=mk(8);g.t=0;terrain(g);assert.equal(g.plats.length,3);
- g.t=330;terrain(g);assert.equal(g.plats.length,4);
- g=mk(3);const y=g.plats[0].y;g.t=30;terrain(g);assert.notEqual(y,g.plats[0].y);
+ const mk=(id,rules={})=>{const g=makeMatch(0,id,[0,1],[0,0],{...baseRules,...rules});g.intro=0;return g};
+ const advance=(g,t)=>{g.t=t;terrain(g);world(g)};
+ assert.equal(new Set(arenas.map(a=>a.floor.width)).size,10);
+ for(const a of arenas){
+  if(!a.shift)continue;
+  const g=mk(a.id),s=a.shift;
+  const geometry=()=>g.plats.map(p=>[p.key,p.x,p.y,p.w]);
+  advance(g,s.at-s.warning);assert.equal(g.callout,s.cue);const before=geometry();
+  advance(g,s.at);assert.equal(g.callout,s.message);
+  advance(g,s.at+(s.duration??120)+180);
+  if(s.effect==='rain')assert.equal(g.weather.kind,'runoff');
+  else assert.notDeepEqual(geometry(),before,a.name);
+ }
+ let g=mk(1),[f]=g.p;
+ Object.assign(f,{ground:1,x:260,y:surfaceY(g.plats[1],260),vx:5,vy:0});physics(g,f);
+ assert.equal(f.ground,1);assert.equal(f.y,surfaceY(g.plats[1],f.x));
+ Object.assign(f,{ground:0,x:412,y:g.plats[0].y,vx:-5,vy:0});
+ for(let i=0;i<6;i++)physics(g,f);
+ assert.equal(f.ground,1);assert(f.y<g.plats[0].y);
+ g=mk(4);[f]=g.p;
+ Object.assign(f,{ground:1,x:425,y:g.plats[1].y,vx:0,vy:0});
+ advance(g,arenas[4].shift.at+72);
+ assert.equal(f.ground,1);assert.equal(f.y,g.plats[1].y);assert.equal(f.x,400);
+ g=mk(8);[f]=g.p;f.ground=g.plats.findIndex(p=>p.key===4);
+ advance(g,arenas[8].shift.at);assert.equal(f.ground,-1);assert.equal(f.coyote,6);
+ g=mk(3);const y=g.plats[0].y;
+ advance(g,30);assert.notEqual(y,g.plats[0].y);
+ advance(g,390);assert.equal(g.weather.active,false);
+ advance(g,520);assert.equal(g.weather.active,true);
+ advance(g,arenas[3].shift.at);assert.equal(g.weather,null);
+ g=mk(6);const h=arenas[6].hazards.warning;
+ advance(g,h.at);
+ assert.equal(g.warn.until,h.at+h.duration);
+ const b=g.p[1];b.x=720;b.y=447;
+ advance(g,h.at+h.duration);assert(b.dmg>0);
+ advance(g,arenas[6].shift.at+1);assert.equal(g.weather.kind,'runoff');
+
+ g=mk(1,{items:1});[f]=g.p;
+ advance(g,390);assert.equal(g.loot.length,1);assert(g.nextItem>=870&&g.nextItem<=1110);
+ for(const id of [8,9,10]){
+  g.loot=[{x:f.x,y:f.y-39,k:id,t:30}];world(g);
+  if(id===9){assert(f.rope);continue}
+  assert.equal(f.heldItem,id);f.cool=0;
+  act(g,f,{light:true,x:1,y:0});assert.equal(f.heldItem,null);
+ }
+ for(let i=0;i<40;i++)shots(g);
+ assert(g.slicks.some(s=>s.width===78));
+ Object.assign(f,{x:65,y:677,vx:0,vy:8,ground:-1,stun:0,recover:true});
+ physics(g,f);assert(!f.rope&&f.vy<0);
+
+ g=mk(1);[f]=g.p;
+ Object.assign(f,{x:-90,y:870,vx:0,vy:0,ground:-1});step(g,[{},{}]);
+ assert.equal(f.falls,0);
+ f.x=-164;step(g,[{},{}]);assert.equal(f.falls,1);
+ g=mk(1);let [a,target]=g.p;
+ Object.assign(target,{x:720,dmg:150});
+ assert(harm(g,a,target,30,1,.65,.35,'ult'));assert(!g.impact);
+ g=mk(1);[a,target]=g.p;
+ Object.assign(target,{x:1390,y:380,dmg:150,ground:-1});
+ assert(harm(g,a,target,65,1,.72,1,'ult'));assert(g.impact);assert.equal(g.stop,8);
+ for(let i=0;i<45;i++)step(g,[{},{}]);
+ assert.equal(a.kos,1);assert.equal(target.falls,1);
+ g=mk(1,{type:2});[a,target]=g.p;
+ target.dmg=target.hp-1;harm(g,a,target,15,1);assert(g.impact);
+ for(let i=0;i<12;i++)step(g,[{},{}]);
+ assert.equal(a.kos,1);
 }
-console.log('Arena registry, editable hazard damage and geometry, hazard toggles, collapse, moving and disappearing platforms passed.');
+console.log('Arena shifts, different layouts, moving platforms, weather, pickups, expanded blast bounds and KO impact frames passed.');
 for(let i=0;i<10;i++){
  let g=makeMatch(0,i,[i,i+1,(i+9)%16,(i+4)%16],[3,5,7,4],{...baseRules,items:1,time:2,team:i%3});
  for(let j=0;j<18000&&!g.finish;j++)once(g,cpu(g,g.p[0]));

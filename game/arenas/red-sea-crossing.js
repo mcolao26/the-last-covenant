@@ -5,29 +5,22 @@ defineArena({
   name: "Red Sea Crossing",
   ref: "Exodus 14:19–29",
   bio: "A night wind opens a dry path between walls of water. At daybreak the sea returns.",
-  hazard: "Surges push fighters toward center stage.",
+  hazard: "At dawn, the returning sea covers the lower crossing.",
   background: "a0",
   music: "battle",
   tile: 0,
-  floor: {x: 213, y: 588, width: 1014},
+  floor: {x: 825, y: 538, width: 450, style: "bank"},
+  spawns: [390, 1060, 595, 880],
   platforms: [
-    {x: 334, y: 428, width: 227},
-    {x: 880, y: 428, width: 227},
-    {x: 608, y: 294, width: 224}
+    {x: 177, y: 638, width: 480, before: true, solid: true, style: "bank"},
+    {x: 652, y: 638, width: 205, before: true, removeAfter: 150, solid: true, rise: -100, style: "bank"},
+    {x: 630, y: 547, width: 204, style: "rock"}
   ],
-  hazards: {
-    warning: {
-      cycle: 685,
-      trigger: 598,
-      duration: 87,
-      message: "Rising tide",
-      target: {x: 720},
-      projectiles: [
-        {kind: 15, x: 1490, y: 540, vx: -10, vy: 0, damage: 10, size: 70, lifetime: 80},
-        {kind: 15, x: -60, y: 531, vx: 10, vy: 0, damage: 10, size: 67, lifetime: 80}
-      ],
-      sound: "water"
-    }
-  },
+  shift: {at: 1560, warning: 180, duration: 165, cue: "The sea is returning", message: "Head for the far bank",
+    sound: "water", effect: "flood", add: [
+      {x: 425, y: 579, width: 209, ledge: true, style: "rock", arrival: {y: 79}},
+      {x: 190, y: 550, width: 202, ledge: true, style: "rock", arrival: {y: 109}}
+    ]},
+  hazards: {},
   ambience: {particleColor: "#c5fcff99"}
 });

@@ -5,27 +5,20 @@ defineArena({
   name: "Mount Sinai",
   ref: "Exodus 19:16–20",
   bio: "Fire and smoke cover the mountain. Thunder rolls as the horn grows louder above the camp.",
-  hazard: "Lightning strikes marked ground.",
+  hazard: "Thunder and dust warn that the upper ridge is shifting.",
   background: "a5",
   music: "sinai",
   tile: 5,
-  floor: {x: 213, y: 588, width: 1014},
+  floor: {x: 153, y: 657, width: 1134, style: "rock"},
   platforms: [
-    {x: 300, y: 420, width: 212},
-    {x: 641, y: 253, width: 188},
-    {x: 868, y: 426, width: 282}
+    {x: 360, y: 528, width: 263, style: "rock"},
+    {x: 593, y: 463, width: 258, rise: -81, style: "rock", settle: {x: 643, y: 500}},
+    {x: 788, y: 346, width: 234, rise: -76, ledge: true, style: "rock", settle: {x: 886, y: 407}},
+    {x: 1032, y: 499, width: 159, style: "rock"}
   ],
-  hazards: {
-    warning: {
-      cycle: 685,
-      trigger: 598,
-      duration: 87,
-      message: "Lightning",
-      target: {randomFighter: true, minX: 246, maxX: 1190, fallbackX: 720},
-      burst: {y: 430, radius: 168, damage: 14},
-      effect: {y: 0, kind: "bolt", color: "#ffdb73", size: 620, lifetime: 37},
-      sound: "earth"
-    }
-  },
+  shift: {at: 1540, warning: 180, duration: 120, cue: "The horn sounds. Take the lower path!", message: "The mountain trembles", sound: "earth", effect: "dust",
+    add: [{x: 776, y: 546, width: 202, style: "rubble", arrival: {y: -48}}]},
+  weather: {kind: "thunder", cycle: 570, lead: 120, duration: 94, cue: "Thunder on the ridge"},
+  hazards: {},
   ambience: {particleColor: "#ffb35f9d"}
 });

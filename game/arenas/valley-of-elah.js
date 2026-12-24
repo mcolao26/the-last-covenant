@@ -5,14 +5,16 @@ defineArena({
   name: "Valley of Elah",
   ref: "1 Samuel 17:1–51",
   bio: "Two armies hold the hills above the valley where David selects five stones from the streambed.",
-  hazard: "Wide, steady ground. No hazards.",
+  hazard: "Open ground and low riverbanks. No hazards.",
   background: "a1",
   music: "elah",
   tile: 1,
-  floor: {x: 213, y: 588, width: 1014},
+  floor: {x: 406, y: 594, width: 628, style: "stream"},
   platforms: [
-    {x: 462, y: 414, width: 516}
+    {x: 148, y: 517, width: 262, rise: 77, solid: true, style: "bank"},
+    {x: 1030, y: 594, width: 262, rise: -77, solid: true, style: "bank"}
   ],
+  itemSpots: [520, 720, 920],
   hazards: {},
   ambience: {particleColor: "#ffe68a94"}
 });

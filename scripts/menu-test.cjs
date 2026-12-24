@@ -15,6 +15,25 @@ function runMenus(root){
  const ctx=vm.createContext({console,assert,document,window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},structuredClone,URLSearchParams,location:{search:''},navigator:{},setTimeout(){return 1},clearTimeout(){},requestAnimationFrame(){},Image:class{tagName='IMG'},Audio:class{paused=true;ended=false;play(){return Promise.resolve()}pause(){this.paused=true}}});
  for(const m of html.matchAll(/<script defer src="([^"]+)"><\/script>/g))vm.runInContext(fs.readFileSync(path.join(dir,m[1]),'utf8'),ctx,{filename:m[1]});
  return vm.runInContext(`
+ {
+  Net.self='guest';Net.room={lineup:[{id:'host',name:'Host',skin:0},{id:'guest',name:'Guest',skin:0}]};
+  const roundtrip=g=>unpack(JSON.parse(JSON.stringify(pack(g))));
+  for(const arena of arenas){
+   const g=makeMatch(0,arena.id,[0,1],[0,0],baseRules);
+   g.intro=0;g.t=arena.shift?.at??600;terrain(g);world(g);
+   const frame=roundtrip(g);
+   assert.equal(frame.plats.length,g.plats.length);assert.equal(frame.weather?.kind,g.weather?.kind);
+   draw(frame);
+  }
+  const g=makeMatch(0,3,[0,1],[0,0],baseRules);
+  const f=g.p[1];f.x=1435;f.y=355;f.dmg=150;f.heldItem=10;f.rope=true;
+  harm(g,g.p[0],f,70,1,.76,1,'ult');
+  const frame=roundtrip(g);
+  assert.equal(frame.p[1].heldItem,10);assert(frame.p[1].rope);
+  assert.equal(frame.impact.victim,f.id);draw(frame);
+  Net.room=null;
+  console.log('Arena phases, weather, item state and KO impact rendered from guest snapshots.');
+ }
  // Check the new visual paths and their host-to-guest snapshots before stubbing match drawing.
  {
   const players=[{id:'host',name:'Host',skin:0},{id:'guest',name:'Guest',skin:1}];

@@ -33,7 +33,7 @@ function begin(){
    let count=mode===1?1:Math.min(3,1+Math.floor((round-1)/4));
    for(let i=1;i<=count;i++){a.push((a[0]+round*5+i)%16);l.push(mode===1?round+2:Math.min(9,1+Math.ceil(round/5)))}
   }
- }else if(mode===4)r={...baseRules,lives:0,time:0,hazards:rules.hazards,rate:1};
+ }else if(mode===4)r={...baseRules,lives:0,time:0,hazards:rules.hazards,items:rules.items,rate:1};
  let g=game=makeMatch(mode,s,a,l,r,b,round);
  if(b>=0){const def=bossDefinitions[b];g.p[1].lives=def.lives;g.p[1].hp=mode===2?def.health.survival:def.health.battle}
  if(mode===2){
