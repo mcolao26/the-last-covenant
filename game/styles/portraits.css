@@ -1,0 +1,16 @@
+/* Keep sprite atlases aligned even when the card ratio changes. */
+.face{background-size:404% 404%}
+.fighter .face{background-size:404% 404%}
+.bossart.row0{background-size:201% 231%;background-position:var(--x) 0}
+.bossart.row1{background-size:201% 180%;background-position:var(--x) 100%}
+.biohead{position:relative;isolation:isolate;gap:1em}
+.biohead .portrait{width:clamp(92px,9.1vw,174px)}
+.model{margin-left:auto;width:min(11.4vw,18vh);aspect-ratio:1;pointer-events:none;position:relative;display:block;flex:none}
+.model:after{content:'';position:absolute;left:14%;right:14%;bottom:-1.2%;height:6%;border-radius:50%;background:radial-gradient(ellipse,var(--hue),transparent 72%);opacity:.6;z-index:-1}
+.model span{display:block;width:100%;height:100%;background-size:400% 100%;filter:var(--tint) drop-shadow(0 2px 5px #02070e81);animation:enter .28s ease-out,breath 2.3s .28s ease-in-out infinite alternate;transform-origin:bottom}
+@keyframes enter{from{opacity:0;transform:translateX(-14%)}}
+@keyframes breath{to{transform:translateY(-1.6%)}}
+.epilogue{width:clamp(132px,21vh,270px);aspect-ratio:1;border:1px solid var(--gold);margin:.6rem auto;background:url(../art/ending.webp) var(--x) var(--y)/404% 404%}
+.winhead .portrait{margin:.5rem auto}
+.winhead .model{margin:auto;width:min(125px,14vh)}
+.ribbon{color:#f4ce89;font-size:.88em;padding:.3em .9em;border-bottom:1px solid var(--line);margin:auto;display:inline-block}

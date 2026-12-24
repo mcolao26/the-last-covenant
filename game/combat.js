@@ -1,34 +1,57 @@
 'use strict';
 // Simulation units are 1/60 second. All damage and collision decisions live here.
 const clamp=(n,min,max)=>Math.max(min,Math.min(n,max)),pick=a=>a[Math.floor(Math.random()*a.length)],rand=(a,b)=>a+(b-a)*Math.random();
-const floorY=588,edge=213,endX=1440-edge;
+// Recovery and ledge logic uses the arena's base floor geometry (before motion).
+function stageBounds(g){const p=arenas[g.stage].floor;return {floorY:p.y,edge:p.x,endX:p.x+p.width}}
 const near=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*.8);
 function fighter(id,i,lv,team,g,boss=-1) {
- const r=roster[id],size=boss>=0?200:[119,121,111,118,122,120,98,159,139,119,116,117,107,112,129,124][id];
- const f={id,r,i,lv,team,boss,size,x:0,y:0,face:1,vx:0,vy:0,meter:0,dmg:g.rules.start,lives:g.rules.lives||Infinity,score:0,kos:0,falls:0,total:0,peak:0,combo:0,best:0,comboT:0,shield:100,stun:0,ifr:0,cool:0,blink:0,drop:0,dodge:0,guard:0,parry:0,reflect:0,burn:0,builds:0,shots:0,charges:0,counter:0,fly:0,boost:0,barrier:0,ultTime:0,hitCount:0,ready:false,out:false,spawn:0,lastHit:0,last:null,brain:0,jumps:0,wall:0,recover:false,walk:false,coyote:0,ledge:0,hold:0,pose:0,prev:{},hp:boss>=0?340:180};
+ const r=roster[id],size=boss>=0?bossDefinitions[boss].size:r.size;
+ const f={id,r,i,lv,team,boss,size,x:0,y:0,face:1,vx:0,vy:0,meter:0,dmg:g.rules.start,lives:g.rules.lives||Infinity,score:0,kos:0,falls:0,total:0,peak:0,combo:0,best:0,comboT:0,shield:100,stun:0,ifr:0,cool:0,blink:0,drop:0,dodge:0,guard:0,parry:0,reflect:0,burn:0,builds:0,shots:0,charges:0,counter:0,fly:0,boost:0,barrier:0,ultTime:0,hitCount:0,ready:false,out:false,spawn:0,lastHit:0,last:null,brain:0,jumps:0,wall:0,recover:false,walk:false,coyote:0,ledge:0,hold:0,pose:0,prev:{},hp:boss>=0?bossDefinitions[boss].health.battle:180};
  return f
 }
-function place(f,x,first=false){
+function place(g,f,x,first=false){
+ if(f.cast)f.cast=null;
+ if(f.r.specials.down.canCast){f.barrierTime=0;f.intercessionCooldown=0}
+ if(f.r.traits.earnedBarrier){f.hitCount=0;f.barrierTime=0}
+ const {floorY,edge,endX}=stageBounds(g);
+ if(first)x=clamp(x,edge,endX);
  Object.assign(f,{x,y:first?floorY:208,vx:0,vy:0,face:x<720?1:-1,stun:0,ifr:first?0:112,blink:0,cool:0,shield:100,guard:0,drop:0,wall:0,ledge:0,recover:false,jumps:0,walk:false,attack:null,grabbed:null,hold:0,boost:0,parry:0,reflect:0,dodge:0,ultTime:0,burn:0,barrier:0,last:null,lastHit:0,ground:first?0:-1,airDodge:false,flying:0,prev:{},counter:0,charge:0,specialName:'',badge:0,water:0})
 }
 function makeMatch(mode,stage,ids,levels,rules,boss=-1,wave=1){
  const train=mode===4;
  const g={mode,stage,boss,wave,train,rules:{...rules},cpuMode:0,boxes:false,freeMeter:train,p:[],t:0,intro:train?54:159,stop:0,shake:0,flash:0,shots:[],fx:[],events:[],extra:[],loot:[],warn:null,plats:[],cin:null,slow:0,over:0,finish:null,sudden:false,clock:rules.time*3600||Infinity,callout:'',callT:0,finalMusic:false};
  const spots=[[420,1020],[330,1110,720],[330,1110,590,850]];
- ids.forEach((id,i)=>{let f=fighter(id,i,levels[i],rules.team===1?i%2:rules.team===2?Number(i!==0):i,g,i?boss:-1);place(f,spots[ids.length-2][i],true);if(train)f.meter=100;g.p.push(f)});
+ ids.forEach((id,i)=>{let f=fighter(id,i,levels[i],rules.team===1?i%2:rules.team===2?Number(i!==0):i,g,i?boss:-1);place(g,f,spots[ids.length-2][i],true);if(train)f.meter=100;g.p.push(f)});
  terrain(g);return g
 }
+// A linked platform and its defensive projectile share one authoritative expiry.
+function removeLinkedPlatform(g,p){
+ const index=g.plats.indexOf(p);
+ if(index>=0){
+  g.plats.splice(index,1);
+  for(const f of g.p){
+   if(f.ground===index){f.ground=-1;f.coyote=6;f.jumps=1}
+   else if(f.ground>index)f.ground--;
+  }
+ }
+ g.extra=g.extra.filter(q=>q!==p);
+ g.shots=g.shots.filter(o=>!(o.structure===p.structure&&o.f?.i===p.owner&&o.expiresAt===p.expiresAt));
+ if(p.expireEffect)fx(g,p.x+p.w/2,p.y,p.expireEffect,p.col,p.w/2,24);
+}
 function terrain(g){
- const t=g.t,n=g.stage,h=g.rules.hazards,boat=h&&n===3?Math.sin(t*.034)*18:0;
- g.plats=[{x:edge,y:floorY+boat,w:endX-edge,tile:arenas[n].tile}];
- arenas[n].ledges.forEach(([x,y,w],i)=>{
- if(h&&n===4&&t>=2520)return;
- if(h&&n===8&&i===2&&t%780<330)return;
- if(h&&n===2&&i!==1)y+=Math.sin(t*.03+i*1.57)*65;
- if(h&&n===3)y+=Math.sin(t*.045+i*3)*38;
- g.plats.push({x,y,w,tile:arenas[n].tile})
- });
- g.extra=g.extra.filter(p=>--p.ttl>0);g.plats.push(...g.extra)
+ for(const p of [...g.extra])if(p.expiresAt!=null&&
+  (g.t>=p.expiresAt||(p.requiresWall!==false&&!g.shots.some(o=>o.life>0&&o.structure===p.structure&&o.f?.i===p.owner&&o.expiresAt===p.expiresAt))))removeLinkedPlatform(g,p);
+ const arena=arenas[g.stage],t=g.t,h=g.rules.hazards;
+ const offset=p=>h&&p.motion?Math.sin(t*p.motion.frequency+p.motion.phase)*p.motion.amplitude:0;
+ const platform=p=>({x:p.x,y:p.y+offset(p),w:p.width,tile:p.tile??arena.tile});
+ g.plats=[platform(arena.floor)];
+ if(!(h&&arena.hazards.collapse&&t>=arena.hazards.collapse.at)){
+  for(const p of arena.platforms){
+   if(h&&p.visibility&&t%p.visibility.cycle<p.visibility.visibleFrom)continue;
+   g.plats.push(platform(p));
+  }
+ }
+ g.extra=g.extra.filter(p=>p.expiresAt!=null?(p.ttl=p.expiresAt-g.t)>0:--p.ttl>0);g.plats.push(...g.extra)
 }
 const alive=f=>!f.out&&!f.spawn;
 const enemies=(g,f)=>g.p.filter(b=>alive(b)&&b!==f&&(b.team!==f.team||g.rules.friendly));
@@ -43,30 +66,47 @@ function shoot(g,f,kind,x,y,vx,vy,power,size,life,opts={}){
  const o={f,kind,x,y,vx,vy,power,size,life,age:0,col:f?.r.col||'#ffb64e',hit:new Set(),...opts};g.shots.push(o);return o
 }
 function after(g,delay,fn){g.events.push({delay,fn})}
-function harm(g,f,b,power,dir,up=.58,force=1,kind='normal'){
+// Restricted reflections exclude hazards, allies (even with friendly fire), ultimates and structures.
+function canReflectProjectile(f,o){
+ return !f.r.traits.restrictedReflection||!!(o.f&&o.f!==f&&o.f.team!==f.team&&!o.ult&&!o.wall&&!o.structure&&!o.protected);
+}
+function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null){
  if(!alive(b)||b.ifr>0||b.dodge>0||b.ultTime>0||f===b)return false;
  const grab=kind==='grab',ultimate=kind==='ult',c=f?.r.col||'#ffdb88';
- if(!grab&&(b.parry>0||b.reflect>0||b.barrier||b.guard)){
+ const reflect=b.reflect>0&&(!b.r.traits.restrictedReflection||(!ultimate&&(!projectile||canReflectProjectile(b,projectile))));
+ const barrier=b.barrier&&!(ultimate&&b.barrierTime>0);
+ if(!grab&&(b.parry>0||reflect||barrier||b.guard)){
   sound('parry');fx(g,b.x,b.y-57,'ring','#aff7ff',92);
-  if(b.parry>0||b.reflect>0){
+  if(b.parry>0||reflect){
    charge(g,b,3);b.ifr=12;
-   if(f){f.stun=19;if(b.id===5&&b.reflect>0){b.boost=360;harm(g,b,f,power+4,-dir,.62,1.1,'grab')}}
-  }else if(b.barrier)b.barrier=0;
+   if(f){f.stun=19;if(b.r.traits.counter&&reflect){const counter=b.r.traits.counter;b.boost=counter.boostFrames;harm(g,b,f,power+counter.bonusDamage,-dir,counter.lift,counter.force,'grab')}}
+  }else if(barrier){
+    b.barrier=0;
+    if(b.barrierTime>0){b.barrierTime=0;fx(g,b.x,b.y-b.size*.5,(b.r.traits.earnedBarrier?.visual??"mary")+"-shield-break",b.r.col,b.size*.68,24)}
+   }
   else{b.shield-=power*2.3;b.vx+=dir*3;if(b.shield<=0){b.guard=0;b.stun=75;b.shield=25;fx(g,b.x,b.y-70,'nova','#ffe7b8',96)}}
   return false
  }
  let damage=power*g.rules.damage*(f?(.81+f.r.stats[0]*.032)*(f.boost>0?1.26:1):1);
- if(f?.id===15&&b.stun>0)charge(g,f,4);
- if(f?.id===10&&kind==='spell')b.burn=80;
+ if(f?.r.traits.stunnedHitCharge&&b.stun>0)charge(g,f,f.r.traits.stunnedHitCharge);
+ if(f?.r.traits.burnFrames&&kind==='spell')b.burn=f.r.traits.burnFrames;
  b.dmg+=damage;b.peak=Math.max(b.peak,b.dmg);
  if(f){b.last=f;b.lastHit=420;f.total+=damage;f.combo=f.comboT?f.combo+1:1;f.best=Math.max(f.best,f.combo);f.comboT=50;
- charge(g,f,damage*.30);if(f.id===3&&++f.hitCount%3===0)f.barrier=1}
- const strength=(3.7+power*.32+(b.dmg**1.1)*(.038+power*.0016))*g.rules.launch*force*(1.21-b.r.stats[2]*.036)*(b.id===1&&b.ground>=0?.86:1);
- if(b.boss<0&&!(b.id===7&&b.hold&&power<12)){
+ charge(g,f,damage*.30);
+ const earned=f.r.traits.earnedBarrier;
+ if(earned){
+  if(alive(f)&&damage>0&&f.team!==b.team&&!f.barrier&&++f.hitCount>=earned.hits){
+   f.hitCount=0;f.barrier=1;f.barrierTime=earned.duration;
+   fx(g,f.x,f.y-f.size*.5,earned.visual+"-shield-gain",f.r.col,f.size*.68,24)
+  }
+ }else if(f.r.traits.barrierEveryHits&&++f.hitCount%f.r.traits.barrierEveryHits===0)f.barrier=1}
+ const strength=(3.7+power*.32+(b.dmg**1.1)*(.038+power*.0016))*g.rules.launch*force*(1.21-b.r.stats[2]*.036)*(b.ground>=0?(b.r.traits.groundedKnockback??1):1);
+ if(b.boss<0&&!(b.r.traits.armorDamageThreshold&&b.hold&&power<b.r.traits.armorDamageThreshold)){
+ if(b.cast)b.cast=null;
  b.vx=(dir||1)*strength*(up>.94?.34:1);b.vy=-strength*up;
  b.stun=Math.round(clamp(strength*1.53+power*.44,9,57));b.ground=-1;b.ledge=0;b.hold=0;b.attack=null;b.cool=0;b.guard=0;
  if(b.vy>0)b.drop=7
- }else if(b.boss>=0)b.stun=power>19?8:0;
+ }else if(b.boss>=0){const s=bossDefinitions[b.boss].stagger;b.stun=power>s.damageThreshold?s.duration:0};
  b.blink=6;b.ifr=grab?12:4;
  fx(g,b.x,b.y-b.size*.49,'impact',c,clamp(power*5,46,150),13,dir);
  g.shake=Math.max(g.shake,Math.min(14,power*.54));g.stop=Math.max(g.stop,power>15?6:3);
@@ -82,7 +122,7 @@ function blast(g,f,x,y,r,p,force=1,up=.7,kind='spell'){
 }
 function attack(g,f,type,x,y,amount=0){
  let heavy=type==='heavy',grab=type==='grab',air=f.ground===-1;
- const n=f.r.stats[3],reach=(grab?(f.id===11?140:75):heavy?97+n*4:76+n*3)+(f.boss>=0?64:0);
+ const n=f.r.stats[3],reach=(grab?(f.r.traits.grabReach??75):heavy?97+n*4:76+n*3)+(f.boss>=0?bossDefinitions[f.boss].meleeReachBonus:0);
  if(f.ifr>28)f.ifr=0;
  if(x)f.face=x;
  const d=f.face;
@@ -92,7 +132,7 @@ function attack(g,f,type,x,y,amount=0){
  let power=heavy?14+amount*.14:grab?11:6+step*2;
  f.attack={age:0,type,start,span:heavy?9:6,reach,d,y,air,power,hit:new Set(),force:heavy?1.17+amount*.003:grab?1.16:step===2?1.08:.84};
  f.cool=heavy?34:grab?29:step===2?23:15;f.vx+=d*(heavy?3:2);
- sound(heavy?'strike':[5,11,14].includes(f.id)?'slash':'swing')
+ sound(heavy?'strike':f.r.meleeSound)
 }
 function melee(g,f){
  const m=f.attack;if(!m)return;
@@ -106,133 +146,158 @@ function melee(g,f){
  m.hit.add(b);
  let up=y===-1?1.15:y===1?air?-.96:.32:.61;
  if(type==='grab'&&!b.ifr&&!b.dodge&&!b.ultTime&&b.boss<0){b.x=f.x+45*d;b.y=f.y-15;fx(g,b.x,b.y-40,'ring','#ffde95',55)}
- harm(g,f,b,power,d,up,force*(type==='grab'&&f.id===8?1.3+f.dmg/320:1),type)
+ harm(g,f,b,power,d,up,force*(type==='grab'&&f.r.traits.throwForce?f.r.traits.throwForce.base+f.dmg/f.r.traits.throwForce.damageDivisor:1),type)
  }
 }
 function platform(g,f,tile,w=154){
- g.extra.push({x:f.x-w/2,y:f.y+2,w,tile,ttl:160+Math.min(180,++f.builds*35)})
+ const {baseLifetime,maxBonus,bonusPerBuild}=f.r.traits.platformGrowth??{baseLifetime:160,maxBonus:180,bonusPerBuild:35};
+ // Item platforms do not advance Craftsmanship.
+ const count=f.r.traits.craftsmanship?1:++f.builds;
+ g.extra.push({x:f.x-w/2,y:f.y+2,w,tile,ttl:baseLifetime+Math.min(maxBonus,count*bonusPerBuild)})
 }
 function special(g,f,x,y){
- let m=y<0?2:y>0?3:x?1:0;
+ const m=y<0?2:y>0?3:x?1:0;
  if(m===2&&f.recover)return;
+ const move=f.r.specials[specialKeys[m]];
+ if(move.canCast&&!move.canCast(f))return;
  if(f.ifr>28)f.ifr=0;
  if(x)f.face=x;
- let d=f.face,a=f.x,b=f.y-55,id=f.id;
- f.cool=34;f.pose=17;f.specialName=f.r.moves[m];f.badge=40;
- const ball=(k,speed,p,r=31,v=0,life=68,opts={})=>shoot(g,f,k,a+d*40,b,speed*d,v,p,r,life,opts);
- const pulse=(r,p,force=1)=>blast(g,f,a,b,r,p,force);
- sound(m===2?'jump':'shot');
- if(m===2){
- f.recover=true;f.ground=-1;f.vy=(-17.3-f.r.stats[4]*.81)*Math.sqrt(g.rules.gravity);f.vx=x*8;f.coyote=0;
- if(id===4)platform(g,f,3);
- if(id===12||id===15){fx(g,a,b,'nova',f.r.col,88);f.y-=88;f.vy=-15;f.ifr=12}
- if(id===1||id===10)shoot(g,f,'fire',a,b,0,-3,14,54,24);
- if(id===14||id===2)f.vx=(x||d)*9;
- pulse(89,10);fx(g,a,b,'rise',f.r.col,90,25);
- return
- }
- if(m===0)switch(id){
- case 0:ball('wave',10,13,52,0,34);break;
- case 1:case 15:ball(1,12,id===1?15:12,53,0,id===1?24:17);if(id===15)f.vx=d*12;break;
- case 2:for(let i=-1;i<=1;i++)ball('star',9,7,21,i*3);break;
- case 3:ball(3,11,16,50);break;
- case 4:f.vx=6*d;after(g,12,()=>{if(alive(f))blast(g,f,f.x+d*74,f.y-20,108,20,1.26)});f.cool=49;break;
- case 5:case 8:case 13:case 14:f.vx=d*(id===5?13:9);blast(g,f,a+d*77,b,80,15);fx(g,a+d*70,b,'slash',f.r.col,125,17,d);break;
- case 6:ball(6,17,++f.shots%5?9:19,19);f.cool=23;break;
- case 7:ball('spear',14,18,46,0,26);break;
- case 9:ball(7,10,12,46);if(++f.charges%2===0)after(g,12,()=>ball(7,10,10,40));break;
- case 10:ball('fire',10,13,37);break;
- case 11:ball(10,8,9,48,0,48,{pull:true});break;
- case 12:ball(11,7,11,39,0,52);break;
- }
- if(m===1)switch(id){
- case 0:ball(0,10,17,54,-3.4,58,{gravity:.15});break;
- case 1:for(let i=0;i<7;i++)after(g,i*4,()=>ball('swarm',7,3,24,rand(-1.2,1.2)));break;
- case 2:f.reflect=28;f.vx=9*d;pulse(95,10);break;
- case 3:ball('star',3.8,13,39,0,150,{trap:1});break;
- case 4:ball(4,12,16,45,-1.4,60,{spin:1,gravity:.055});break;
- case 5:case 7:case 14:f.vx=17*d;f.dodge=10;f.dash=13;break;
- case 6:ball(6,14,11,24,4,99,{bounce:1,gravity:.25});break;
- case 8:ball('grip',9,19,49,0,12,{grab:1});f.vx=d*8;break;
- case 9:ball(15,8,14,60);break;
- case 10:{const q=a+d*217;fx(g,q,0,'bolt','#fbeea2',610,25);blast(g,f,q,b,114,16);break}
- case 11:ball('hook',14,9,26,0,31,{pull:true});break;
- case 12:case 15:fx(g,a,b,'echo',f.r.col,f.size,38,d,id);f.x+=d*163;f.ifr=14;blast(g,f,f.x,b,94,13);break;
- case 13:ball(12,10,15,64);break
- }
- if(m===3)switch(id){
- case 0:for(const o of g.shots)if(o.f!==f&&Math.abs(o.x-a)<430)o.life=0;pulse(173,6,1.67);break;
- case 1:case 3:case 4:case 9:{const tile=[2,2,3,2,3,3,3,3,3,0][id];g.extra.push({x:a+d*72-61,y:b-22,w:122,tile,ttl:150+Math.min(170,f.builds++*28)});ball(id===1?2:id===4?4:id===9?15:'stone',0,14,53,0,120,{wall:true});break}
- case 2:f.barrier=1;f.cool=60;break;
- case 5:case 13:f.reflect=30;f.cool=45;break;
- case 6:ball(6,15,13,22,3,52,{bounce:1});break;
- case 7:case 8:pulse(id===7?156:124,17,1.2);break;
- case 10:case 15:for(let j of [-1,1])shoot(g,f,'fire',a,b+16,6*j,0,12,40,42);break;
- case 11:pulse(110,14);break;
- case 12:for(let j of [-1,1])shoot(g,f,'clone',a,b,6*j,0,11,50,53);break;
- case 14:f.vy=19;f.dash=19;if(f.ground!==-1)pulse(108,14);break
- }
+ const d=f.face;
+ f.cool=move.cooldown;f.pose=move.poseFrames??17;f.specialName=move.name;f.badge=40;
+ move.begin?.({g,f,d,x,y});
+
+ const execute=()=>{
+  // Use the release position for delayed casts; normal moves still execute immediately.
+  const a=f.x,b=f.y-55;
+  const projectile=({kind,speed,damage,size=31,verticalSpeed=0,lifetime=68,options={}})=>
+   shoot(g,f,kind,a+d*40,b,speed*d,verticalSpeed,damage,size,lifetime,options);
+  const burst=({radius,damage,force=1})=>blast(g,f,a,b,radius,damage,force);
+  const spawnProjectile=({kind,x,y,vx,vy,damage,size,lifetime,options={}})=>
+   shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,options);
+  const areaAttack=({x,y,radius,damage,force=1,lift=.7,kind='spell'})=>
+   blast(g,f,x,y,radius,damage,force,lift,kind);
+  sound(m===2?'jump':'shot');
+  if(m===2){
+   const r=f.r.recovery;
+   f.recover=true;f.ground=-1;f.vy=(-r.baseLift-f.r.stats[4]*r.liftPerRating)*Math.sqrt(g.rules.gravity);
+   f.vx=x*r.horizontalSpeed;f.coyote=0;
+  }
+  move.execute?.({g,f,x,y,d,a,b,projectile,burst,spawnProjectile,areaAttack,fx,after,alive,rand,platform});
+  if(m===2){
+   burst({radius:f.r.recovery.burstRadius,damage:f.r.recovery.burstDamage,force:f.r.recovery.burstForce??1});
+   fx(g,a,b,'rise',f.r.col,90,25);
+  }
+ };
+ if(move.startup>0){
+  const cast=f.cast={name:move.name,start:g.t,duration:move.startup};
+  after(g,move.startup,()=>{
+   if(f.cast!==cast)return;
+   f.cast=null;
+   if(alive(f)&&!f.stun&&!f.dodge&&!f.ultTime)execute();
+  });
+ }else execute();
 }
 function ultimate(g,f){
- f.meter=0;f.ready=false;f.ultTime=74;f.cool=76;f.pose=70;f.ultKOs=0;f.vx=f.vy=0;
- g.cin={f,t:56};sound('ult'+f.id);
+ const u=f.r.ultimate;
+ f.meter=0;f.ready=false;f.ultTime=u.duration;f.cool=u.cooldown;f.pose=u.poseFrames;f.ultKOs=0;f.vx=f.vy=0;
+ g.cin={f,t:u.cinematicFrames};sound('ult'+f.id);
 }
 function unleash(g,f){
- const id=f.id,d=f.face,x=f.x,y=f.y-f.size*.5,c=f.r.col;
- const line=(kind,x1,y1,vx,vy,size,p=33,life=95)=>shoot(g,f,kind,x1,y1,vx,vy,p,size,life,{ult:true,pierce:true,force:1.37});
- const boom=(a,b,r,p=35)=>{blast(g,f,a,b,r,p,1.33,.83,'ult');g.shake=14;g.flash=8;sound('blast')};
- sound(['magic','water','magic','magic','earth','strike','shot','earth','earth','water','fire','water','magic','strike','magic','fire'][id]);
+ const {edge,endX}=stageBounds(g);
+ const d=f.face,x=f.x,y=f.y-f.size*.5,c=f.r.col;
+ const ultimateProjectile=({kind,x,y,vx,vy,size,damage=33,lifetime=95,force=1.37,visual})=>
+  shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,{ult:true,pierce:true,force,...(visual?{visual}:{})});
+ const ultimateBurst=({x,y,radius,damage=35,force=1.33,lift=.83})=>{
+  blast(g,f,x,y,radius,damage,force,lift,'ult');g.shake=14;g.flash=8;sound('blast')
+ };
+ const areaAttack=({x,y,radius,damage,force=1,lift=.7,kind='spell'})=>
+  blast(g,f,x,y,radius,damage,force,lift,kind);
+ sound(f.r.ultimate.sound);
  const targets=enemies(g,f);
- switch(id){
- case 0:f.vy=-Math.min(19,Math.sqrt(Math.max(0,f.y+20)*1.36*g.rules.gravity));f.ground=-1;fx(g,x,280,'beam',c,270,54);after(g,34,()=>{f.vy=25;f.y=g.plats[0].y-18;f.x=clamp(f.x,edge,endX);boom(f.x,463,437,39)});break;
- case 1:case 5:for(let j of [-1,1]){let a=720-810*j;
- line(id===1?15:5,a,id===1?415:471,j*13,0,id===1?188:124,30,64);
- if(id===5)line(5,a-160*j,488,13*j,0,96,13,78)}
- after(g,61,()=>boom(720,460,192,19));break;
- case 2:for(let i=0;i<12;i++){let u=i*Math.PI/6;line('star',x,y,Math.cos(u)*10,Math.sin(u)*10,42,14,80)}
- after(g,28,()=>{boom(x,y,253,26);f.dmg=Math.max(0,f.dmg-35)});break;
- case 3:case 14:for(let i=0;i<11;i++)after(g,i*4,()=>line(id===3?'star':13,110+i*129,-50,id===3?-3:0,16,id===3?61:80,24,58));break;
- case 4:case 8:for(let j of [-1,1]){line(id===4?4:14,x+345*j,y-72,-j*6,0,137,17,44)}
- after(g,24,()=>{line(4,x,0,0,19,178,23,36);after(g,24,()=>boom(x,y,381))});break;
- case 6:fx(g,x,y,'aim',c,1470,29,d);after(g,25,()=>line(6,x,y,39*d,0,68,51,41));break;
- case 7:for(let i=0;i<8;i++)after(g,i*4,()=>{for(let j of [-1,1]){let a=x+98*i*j;fx(g,a,522,'rise',c,144,23);blast(g,f,a,534,105,25,1.18,1.18,'ult')}});break;
- case 9:line(15,x-d*100,435,d*15,0,166,25);line(8,x-290*d,380,d*15,0,174,31);break;
- case 10:for(let i=0;i<3;i++)after(g,i*23+1,()=>{let dir=i%2?-d:d;line(9,720-822*dir,clamp(f.y-77,130,535),dir*30,0,110,22,58)});break;
- case 11:fx(g,x,y,'net',c,405,49);for(const b of targets)if(near(b,f)<460&&!b.ifr&&b.boss<0){b.stun=31;b.vx=(x-b.x)*.068;b.vy=-6}
- after(g,27,()=>boom(x,y,280));break;
- case 12:case 13:for(const b of targets){const a=b.x,h=b.y-40;fx(g,a,h,'target',c,111,37);
- if(id===12){line(11,a,h+100,0,-4,90,9,31);b.stun=Math.max(b.stun,20)}
- else for(let j of [-1,1])line(12,a-j*327,h,j*8,0,85,18,43);
- after(g,33,()=>boom(a,h,165,29))}break;
- case 15:fx(g,x,y-50,'dragon',c,395,67,d);for(let i=0;i<9;i++)after(g,i*6+1,()=>line('fire',x+76*d,y-75,d*16,Math.sin(i*1.7)*4+1,75,13,55));break
- }
+ f.r.ultimate.execute({g,f,d,x,y,c,targets,ultimateProjectile,ultimateBurst,areaAttack,fx,after,near,clamp,edge,endX});
+}
+function reflectShot(g,b,o){
+ if(o.ult||!o.vx||!(b.parry>0||(b.reflect>0&&canReflectProjectile(b,o))))return false;
+ if(b.r.traits.restrictedReflection&&b.reflect>0&&canReflectProjectile(b,o))fx(g,o.x,o.y,'mary-reflect',b.r.col,75,20);
+ o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');
+ if(b.r.traits.counter)b.boost=b.r.traits.counter.boostFrames;
+ return true
+}
+function projectileTouches(o,b){
+ return !o.hit.has(b)&&!b.ifr&&!b.dodge&&Math.abs(o.x-b.x)<=o.size+b.size*.19&&Math.abs(o.y-b.y+b.size*.48)<=o.size+b.size*.4
 }
 function shots(g){
+ const {floorY}=stageBounds(g);
+ const collapsed=[];
+ const blockers=g.shots.filter(o=>o.life>0&&o.wall&&o.blockRadius&&(o.expiresAt==null||g.t<o.expiresAt));
+ const blocks=(wall,o)=>wall.f!==o.f&&(!wall.blockHostileOnly||!!(o.f&&wall.f&&o.f.team!==wall.f.team&&!o.structure&&!o.protected));
+ // Test the projectile's swept path before fighter contact. This makes a wall work
+ // regardless of shot creation order and prevents a fast shot tunneling through it.
+ const intersects=(wall,x0,y0,x1,y1)=>{
+  const dx=x1-x0,dy=(y1-y0)*.8,px=wall.x-x0,py=(wall.y-y0)*.8;
+  const t=clamp((px*dx+py*dy)/(dx*dx+dy*dy||1),0,1);
+  return Math.hypot(px-t*dx,py-t*dy)<wall.blockRadius;
+ };
  for(const o of g.shots){
   if(o.life<=0)continue;
-  o.age++;o.life--;
+  const oldX=o.x,oldY=o.y;
+  o.age++;if(o.expiresAt!=null)o.life=o.expiresAt-g.t;else o.life--;
+  if(o.expiresAt!=null&&o.life<=0)continue;
   o.vy+=o.gravity||0;o.x+=o.vx;o.y+=o.vy;
   if(o.trap&&o.age>37)o.vx=0;
   if(o.bounce&&o.y>floorY-18){o.vy=-Math.max(5,Math.abs(o.vy));o.y=floorY-21}
-  if(o.wall)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
+  const blocker=!o.ult&&!o.wall&&blockers.find(w=>w.life>0&&blocks(w,o)&&intersects(w,oldX,oldY,o.x,o.y));
+  if(blocker){
+   if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
+   if(blocker.durability!=null){
+    const p=g.extra.find(p=>p.structure===blocker.structure&&p.owner===blocker.f.i&&p.expiresAt===blocker.expiresAt);
+    blocker.durability--;
+    if(p)p.durability=blocker.durability;
+    if(blocker.blockEffect)fx(g,blocker.x,blocker.y,blocker.blockEffect,blocker.col,blocker.blockRadius,20);
+    if(blocker.durability<=0){blocker.life=0;if(p)collapsed.push(p)}
+   }
+   o.life=0;continue
+  }
+  if(o.trapArmFrames){
+   // Deployment is harmless. Once armed, only an enemy within the
+   // circular trigger can consume it, and each enemy receives one burst.
+   if(o.age<o.trapArmFrames){
+    // Harmless while deploying, but still reflectable by an eligible counter.
+    for(const b of enemies(g,o.f))if(projectileTouches(o,b)&&reflectShot(g,b,o))break;
+    continue
+   }
+   o.vx=o.vy=0;
+   const targets=g.p.filter(b=>alive(b)&&o.f&&b.team!==o.f.team);
+   const distance=b=>Math.hypot(b.x-o.x,b.y-b.size*.5-o.y);
+   if(targets.some(b=>!b.ifr&&!b.dodge&&!b.ultTime&&distance(b)<=o.triggerRadius)){
+    o.life=0;fx(g,o.x,o.y,o.detonationEffect,o.col,o.explosionRadius,24);
+    sound('blast');
+    for(const b of targets)if(distance(b)<=o.explosionRadius)harm(g,o.f,b,o.power,Math.sign(b.x-o.x)||1,.7,o.force??1,'spell',o);
+   }
+   continue;
+  }
+  if(o.wall&&!o.blockRadius)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
   for(const b of o.f?enemies(g,o.f):g.p.filter(alive)){
-   if(o.hit.has(b)||b.ifr||b.dodge||Math.abs(o.x-b.x)>o.size+b.size*.19||Math.abs(o.y-b.y+b.size*.48)>o.size+b.size*.4)continue;
-   if(!o.ult&&(b.reflect>0||b.parry>0)&&o.vx){o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');if(b.id===5)b.boost=360;break}
+   if(!projectileTouches(o,b)||(o.platformTop!=null&&b.y<=o.platformTop+2)||(o.contactHostileOnly&&o.f.team===b.team))continue;
+   if(reflectShot(g,b,o))break;
    o.hit.add(b);
-   let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell');
+   let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell',o);
+   if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
    if(got&&o.pull&&b.boss<0){b.vx=(o.f.x-b.x)*.065;b.vy=-5;b.stun=30}
    if(!o.pierce&&!o.wall){o.life=0;break}
   }
  }
+ for(const p of collapsed)removeLinkedPlatform(g,p);
  g.shots=g.shots.filter(o=>o.life>0&&o.x>-465&&o.x<1905)
 }
 function cpu(g,f){
+ const {floorY,edge,endX}=stageBounds(g);
  const n=f.lv,off=f.x<edge||f.x>endX;
  if(off||f.ledge){
   let c={x:f.x<720?1:-1,y:0};
   if(f.ledge)c.jump=true;
   else if(f.vy>-3&&f.y>floorY-68+n*-6&&f.stun<3){
-   if(f.jumps<(f.id===14?3:2)&&!f.prev.jump)c.jump=true;
+   if(f.jumps<(f.r.traits.maxJumps??2)&&!f.prev.jump)c.jump=true;
    else if(!f.recover&&f.vy>0){c.special=true;c.y=-1}
   }
   return c
@@ -243,15 +308,15 @@ function cpu(g,f){
  const b=foes.sort((u,v)=>near(f,u)-near(f,v))[0];if(!b)return {};
  const dx=b.x-f.x,dy=b.y-f.y,ax=Math.abs(dx),s=Math.sign(dx)||1;
  f.brain=Math.floor(rand(5,12)+(10-n)*2.55);
- const ranged=[1,2,3,6,9,10,11,12].includes(f.id),will=Math.random()<.49+n*.048;
+ const ranged=f.r.ai.ranged,will=Math.random()<.49+n*.048;
  let c={x:ax>63?s:0,y:0};
  if(f.meter>=100&&ax<(ranged?550:280)&&will)c.ult=true;
  else if(dy<-98&&ax<390&&f.vy>=0){c.jump=true;c.x=s}
  else if(dy>77&&f.ground>0)c.y=1;
- else if(will&&Math.abs(dy)<112&&ax<(f.boss>=0?198:126)){
+ else if(will&&Math.abs(dy)<112&&ax<(f.boss>=0?bossDefinitions[f.boss].cpuAttackDistance:126)){
    let v=Math.random();c.x=s;
-   if((b.attack||b.hold||b.pose)&&v<n*.065){c.guard=true;c.x=0;if(f.id===5){c.guard=false;c.special=true;c.y=1}}
-   else if(v<.12||b.guard||f.id===8&&v<.29)c.grab=true;
+   if((b.attack||b.hold||b.pose)&&v<n*.065){c.guard=true;c.x=0;if(f.r.ai.counterSpecial){c.guard=false;c.special=true;c.y=1}}
+   else if(v<.12||b.guard||v<f.r.ai.grabProbability)c.grab=true;
    else if(v<.35){c.special=true;c.y=pick([0,1]);c.x=0;f.face=s}
    else if(v<.66||b.dmg>104)c.heavy=true;
    else {c.light=true;c.y=dy<-40?-1:0}
@@ -265,15 +330,14 @@ function cpu(g,f){
  return c
 }
 function bossAI(g,f){
- const b=g.p[0],i=f.boss,phase=Math.floor(f.dmg/(f.hp/4)),period=118-phase*12;
+ const b=g.p[0],attack=bossDefinitions[f.boss].attack;
+ const phase=Math.floor(f.dmg/(f.hp/attack.phases)),period=Math.max(1,attack.baseInterval-phase*attack.intervalReductionPerPhase);
  f.face=b.x<f.x?-1:1;
  if(g.t%period===0&&alive(b)){
- const x=b.x,dir=f.face;
- if(i===0){fx(g,x,496,'target','#73fbff',135,40);after(g,37,()=>shoot(g,f,15,x,685,0,-14,18,94,60,{pierce:true}))}
- if(i===1){f.dash=30;f.vx=dir*22;after(g,30,()=>blast(g,f,f.x,522,175,18))}
- if(i===2)for(let j=0;j<5;j++)shoot(g,f,'fire',f.x,f.y-147,dir*9,3*j-4,12,39,110);
- if(i===3){let k=[13,6,'fire','spear'][phase%4];for(let j=-2;j<=2;j++)shoot(g,f,k,x+j*130,-140-80*Math.abs(j),0,12,16,44,100)}
- sound('earth')
+  const projectile=({kind,x,y,vx,vy,damage,size,lifetime,options={}})=>shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,options);
+  const areaAttack=({x,y,radius,damage,force=1,lift=.7})=>blast(g,f,x,y,radius,damage,force,lift);
+  attack.execute({g,f,x:b.x,dir:f.face,phase,attack,projectile,areaAttack,fx,after});
+  sound(attack.sound)
  }
  return cpu(g,f)
 }
@@ -287,8 +351,8 @@ function act(g,f,c){
  }
  const free=!f.stun&&!f.ultTime&&!f.dodge;
  if(free&&f.cool<=0&&!f.hold&&c.guard&&!f.guard&&!f.prev.guard&&x&&!f.airDodge){
- f.dodge=15;f.vx=x*14;f.cool=f.id===13?17:27;if(!ground){f.airDodge=true;f.vy=-2}
- if(f.id===12)shoot(g,f,'clone',f.x,f.y-53,0,0,10,47,40)
+ f.dodge=15;f.vx=x*14;f.cool=f.r.traits.dodgeCooldown??27;if(!ground){f.airDodge=true;f.vy=-2}
+ if(f.r.traits.dodgeEcho){const e=f.r.traits.dodgeEcho;shoot(g,f,'clone',f.x,f.y-53,0,0,e.damage,e.size,e.lifetime)}
  }
  if(!c.guard||!ground||f.stun)f.guard=0;
  if(free&&!f.dodge){
@@ -305,7 +369,7 @@ function act(g,f,c){
  }
  if(tap('jump')&&!f.guard&&!f.hold&&!f.ultTime&&f.cool<23){
    if(y>0&&f.ground>0){f.drop=14;f.ground=-1;f.vy=3}
-   else if(ground||f.coyote||f.jumps<(f.id===14?3:2)){
+   else if(ground||f.coyote||f.jumps<(f.r.traits.maxJumps??2)){
    if(ground||f.coyote)f.jumps=0;
    f.jumps++;f.ground=-1;f.coyote=0;
    f.vy=-(f.jumps===1?17.8:16.3)*Math.sqrt(g.rules.gravity);fx(g,f.x,f.y,'dust','#ffecca',54,13);sound('jump')}
@@ -313,22 +377,24 @@ function act(g,f,c){
  if(y>0&&f.ground>0&&!c.special&&!c.light&&!c.heavy&&!f.hold&&!f.attack){f.drop=12;f.ground=-1;f.vy=3}
  if(x&&!f.hold&&!f.attack&&!f.pose)f.face=x
  }
- if(f.dash>0){f.dash--;if(f.dash%4===0)blast(g,f,f.x+34*f.face,f.y-54,63,9,.94)}
+ if(f.dash>0){f.dash--;const h=f.r.dashHit??{interval:4,offsetX:34,offsetY:-54,radius:63,damage:9,force:.94};if(f.dash%h.interval===0)blast(g,f,f.x+h.offsetX*f.face,f.y+h.offsetY,h.radius,h.damage,h.force)}
  let max=4.6+f.r.stats[1]*.54;
  if(!f.dodge&&!f.dash&&!f.stun&&!f.ledge){
- const accel=ground?.27:f.id===2?.152:.105;
- if(!f.ultTime||f.id===10)f.vx+=((f.guard||f.hold?0:x)*max-f.vx)*accel;
+ const accel=ground?.27:(f.r.traits.airAcceleration??.105);
+ if(!f.ultTime||f.r.traits.moveDuringUltimate)f.vx+=((f.guard||f.hold?0:x)*max-f.vx)*accel;
  else f.vx*=.91;
  if(y>0&&f.vy>0)f.vy+=.94
  }else if(f.stun){f.vx=f.vx*.977+x*.092;f.vy+=y*.059}
  f.prev=c;
 }
 function physics(g,f){
+ const {floorY,edge,endX}=stageBounds(g);
  if(f.ledge)return;
  let old=f.y;
  f.x+=f.vx;
- if(f.boss>=0)f.x=clamp(f.x,edge+40,endX-40);
- f.vy=Math.min(23,f.vy+(f.id===2&&f.vy>0&&!f.stun?.39:.695)*g.rules.gravity);f.y+=f.vy;
+ if(f.boss>=0){const p=bossDefinitions[f.boss].edgePadding;f.x=clamp(f.x,edge+p,endX-p)}
+ const fallCap=!f.stun&&f.prev.y!==1?(f.r.traits.fallingSpeedCap??23):23;
+ f.vy=Math.min(fallCap,f.vy+(f.vy>0&&!f.stun?(f.r.traits.fallingGravity??.695):.695)*g.rules.gravity);f.y+=f.vy;
  const plat=g.plats[f.ground];
  if(plat&&Math.abs(old-plat.y)<6&&f.x>=plat.x-6&&f.x<=plat.x+plat.w+6&&f.vy>=0){f.y=plat.y;f.vy=0;return}
  if(f.ground>=0){f.coyote=6;f.jumps=1}f.ground=-1;
@@ -342,31 +408,46 @@ function physics(g,f){
  f.y=g.plats[landing].y;
  if(f.stun>6&&f.vy>13){f.vy*=-.6;f.vx*=.86;f.stun=9;fx(g,f.x,f.y,'impact','#ffe7bb',65);return}
  if(f.vy>6)fx(g,f.x,f.y,'dust','#ffe4b6',65,12);
- f.vy=0;f.ground=landing;f.jumps=0;f.recover=false;f.walk=false;f.airDodge=false;f.coyote=0;f.wall=0
+ f.vy=0;f.ground=landing;f.jumps=0;
+ // A Carpenter can stand on constructions, but only a real arena landing or ledge resets recovery.
+ if(!f.r.traits.arenaRecoveryOnly||!g.extra.includes(g.plats[landing]))f.recover=false;
+ f.walk=false;f.airDodge=false;f.coyote=0;f.wall=0
  }
  }
  if(f.y>floorY&&f.y<floorY+102&&!f.stun&&f.ground<0&&!f.wall&&(Math.abs(f.x-edge)<29||Math.abs(f.x-endX)<29)&&f.prev.y!==1){
  f.ledge=39;f.ifr=29;f.vy=f.vx=0;f.y=floorY+59;f.x=f.x<720?edge-19:endX+19;f.recover=false;f.airDodge=false
  }
- if(f.id===0&&!f.walk&&f.y>floorY+80&&f.vy>0&&!f.stun){
- f.walk=true;f.vy=-11;f.jumps=1;f.recover=false;fx(g,f.x,f.y,'water','#7cf4ff',126,23)
+ const water=f.r.traits.waterStep;
+ if(water&&!f.walk&&f.y>floorY+water.depth&&f.vy>0&&!f.stun&&
+   (water.maxEdgeDistance==null||(f.x<edge&&f.x>=edge-water.maxEdgeDistance)||(f.x>endX&&f.x<=endX+water.maxEdgeDistance))){
+ f.walk=true;f.vy=water.lift;f.jumps=water.jumps;f.recover=false;fx(g,f.x,f.y,water.effect??'water','#7cf4ff',126,23)
  }
  if(f.y>floorY+80&&f.y<floorY+156&&f.stun&&((f.x<edge&&f.x>edge-20&&f.vx>0)||(f.x>endX&&f.x<endX+20&&f.vx<0))){f.vx*=-.75;f.vy=-12}
 }
 function world(g){
- const n=g.stage,t=g.t;
+ const arena=arenas[g.stage],t=g.t;
  if(g.rules.hazards){
- if(n===4&&t%360===0&&t<=2520){msg(g,t===2520?'The walls fall!':'Horn '+t/360+' of 7');sound('earth');g.shake=7;
- if(t===2520)for(const [x,y] of arenas[n].ledges)fx(g,x+130,y,'impact','#ffde98',242,36)}
- if(t%685===598&&[0,5,6,7,9].includes(n)){
- const x=n===5?clamp(pick(g.p.filter(alive))?.x||720,246,1190):n===6?344:720;
- g.warn={x,until:t+87};msg(g,({0:'Rising tide',5:'Lightning',6:'Altar fire',7:'Breaking wave',9:'Lion’s charge'})[n],87)
- }
- if(g.warn?.until===t){
- let {x}=g.warn;g.warn=null;
- if(n===6||n===5){fx(g,x,0,n===5?'bolt':'beam','#ffdb73',620,37);blast(g,null,x,430,168,14);sound('earth')}
- else {if(n===0)shoot(g,null,15,1490,540,-10,0,10,70,80);shoot(g,null,n===9?7:15,-60,531,10,0,10,67,n===0?80:159);sound(n===9?'swing':'water')}
- }
+  const collapse=arena.hazards.collapse;
+  if(collapse&&t%collapse.interval===0&&t<=collapse.at){
+   msg(g,t===collapse.at?collapse.message:collapse.warningPrefix+t/collapse.interval+' of '+collapse.count);
+   sound(collapse.sound);g.shake=collapse.shake;
+   if(t===collapse.at)for(const p of arena.platforms){
+    const e=collapse.effect;fx(g,p.x+e.offsetX,p.y,e.kind,e.color,e.size,e.lifetime)
+   }
+  }
+  const warning=arena.hazards.warning;
+  if(warning&&t%warning.cycle===warning.trigger){
+   const target=warning.target;
+   const x=target.randomFighter?clamp(pick(g.p.filter(alive))?.x||target.fallbackX,target.minX,target.maxX):target.x;
+   g.warn={x,until:t+warning.duration};msg(g,warning.message,warning.duration)
+  }
+  if(warning&&g.warn?.until===t){
+   const {x}=g.warn;g.warn=null;
+   if(warning.effect){const e=warning.effect;fx(g,x,e.y,e.kind,e.color,e.size,e.lifetime)}
+   if(warning.burst){const b=warning.burst;blast(g,null,x,b.y,b.radius,b.damage,b.force??1,b.lift??.7)}
+   for(const p of warning.projectiles??[])shoot(g,null,p.kind,p.x,p.y,p.vx,p.vy,p.damage,p.size,p.lifetime,p.options??{});
+   sound(warning.sound)
+  }
  }
  if(g.rules.items&&t%568===255){let p=pick(g.plats);g.loot.push({x:p.x+rand(45,p.w-45),y:p.y-39,k:Math.floor(rand(0,8)),t:780})}
  let drops=[];g.loot=g.loot.filter(o=>{
@@ -389,6 +470,9 @@ function world(g){
  g.loot.push(...drops)
 }
 function knockout(g,f){
+ if(f.r.traits.craftsmanship)f.builds=0;
+ if(f.cast)f.cast=null;
+ if(f.r.traits.earnedBarrier){f.hitCount=0;f.barrier=0;f.barrierTime=0}
  let a=f.lastHit>0?f.last:null;
  f.falls++;if(a&&a.team!==f.team){a.kos++;a.score+=1;charge(g,a,8);if(f.ultHit===a&&++a.ultKOs>=3)a.triple=true}else f.score--;
  sound('ko');g.shake=13;g.flash=9;
@@ -407,7 +491,7 @@ function check(g){
  const top=Math.max(...teams.map(score)),ties=teams.filter(i=>score(i)===top);
  if(ties.length===1||!g.rules.sudden||g.sudden){end(g,ties.length===1?ties[0]:-1);return}
  g.sudden=true;g.clock=3600;g.shots=[];g.events=[];msg(g,'Sudden death',112);sound('voice-sudden');
- for(let f of g.p)if(ties.includes(f.team)&&!f.out){place(f,320+f.i*250,true);f.spawn=0;f.dmg=300;f.lives=1}else f.out=true
+ for(let f of g.p)if(ties.includes(f.team)&&!f.out){place(g,f,320+f.i*250,true);f.spawn=0;f.dmg=300;f.lives=1}else f.out=true
  }
  if(!g.finalMusic&&(g.clock<=1800||g.p.every(f=>f.lives<=1)&&g.t>560)){g.finalMusic=true;music('final')}
 }
@@ -424,8 +508,12 @@ function step(g,input){
  g.fx=g.fx.filter(o=>++o.age<o.life);
  for(const f of g.p){
  if(f.out)continue;
- if(f.spawn){if(--f.spawn===0)place(f,620+f.i*62);continue}
+ if(f.spawn){if(--f.spawn===0)place(g,f,620+f.i*62);continue}
  for(let k of ['stun','ifr','drop','parry','blink','burn','cool','pose','badge','reflect','dodge','boost','wall','ultTime','lastHit','comboT','chainT','coyote'])if(f[k]>0)f[k]--;
+ if(f.intercessionCooldown>0)f.intercessionCooldown--;
+ if(f.barrierTime>0&&--f.barrierTime===0){
+  if(f.barrier){f.barrier=0;fx(g,f.x,f.y-f.size*.5,(f.r.traits.earnedBarrier?.visual??"mary")+"-shield-fade",f.r.col,f.size*.68,18)}
+ }
  if(f.burn>0)f.dmg+=.05;
  if(!f.guard)f.shield=Math.min(100,f.shield+.36);
  charge(g,f,g.train&&g.freeMeter&&!f.i&&!f.cool?100:.01);

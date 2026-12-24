@@ -1,9 +1,10 @@
 'use strict';
 const canvas=document.querySelector('#field'),ct=canvas.getContext('2d',{alpha:false});
 const TAU=Math.PI*2,art={};
+const fighterVisuals={moses:mosesVisuals,jesus:jesusVisuals,mary:maryVisuals,abraham:abrahamVisuals,joseph:josephVisuals};
 function loadImage(k){if(!art[k]){let a=art[k]=new Image();a.src='art/'+k+'.webp'}return art[k]}
 function img(k,...args){let a=loadImage(k);if(a.tagName==='CANVAS'||a.complete&&a.naturalWidth)ct.drawImage(a,...args)}
-function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>'a'+a.id)].forEach(loadImage)}
+function prime(){['faces','prop','boss','platform',...roster.map(r=>'f'+r.id),...arenas.map(a=>a.background)].forEach(loadImage)}
 function textAt(s,x,y,n=20,c='#ffffff',font='700 '+n+'px Jost',align='center'){
  ct.textAlign=align;ct.textBaseline='middle';ct.font=font;ct.fillStyle=c;ct.fillText(s,x,y)
 }
@@ -28,9 +29,9 @@ function star(x,y,r,c,points=4,rot=0){
 }
 function bossSprite(id,x,y,w,h,d=-1,phase=0){
  ct.save();ct.translate(x,y);ct.scale(-d,1);
- if(phase)ct.filter='hue-rotate('+phase*83+'deg)';
- const top=id>1?556:0,hh=id>1?691:553;
- img('boss',(id%2)*627,top,626,hh,-w/2,-h,w,h);ct.restore()
+ const {visual:v}=bossDefinitions[id];
+ if(phase)ct.filter='hue-rotate('+phase*(v.phaseHueStep??83)+'deg)';
+ img('boss',v.atlasX,v.atlasY,v.atlasWidth,v.atlasHeight,-w/2,-h,w,h);ct.restore()
 }
 function portrait(k,x,y,s){
  img('faces',(k%4)*313.5+1,Math.floor(k/4)*313.5+1,311,311,x,y,s,s)
@@ -42,23 +43,26 @@ function prop(k,x,y,w,h,d=1,angle=0){
 }
 const platY=[127,365,605,849,1080,1340];
 function stagePaint(g){
- let s=g.stage,t=prefs.motion?g.t:0; 
+ const arena=arenas[g.stage],ambient=arena.ambience;
+ let t=prefs.motion?g.t:0; 
  let gap=8+Math.cos(t*.004)*5;
  box(-100,-100,1640,1010,'#233349');
- img('a'+s,-gap,-gap*.5625,1440+gap*2,810+gap*1.125);
+ img(arena.background,-gap,-gap*.5625,1440+gap*2,810+gap*1.125);
  let grad=ct.createLinearGradient(0,0,0,810);
  grad.addColorStop(0,'#02091371');grad.addColorStop(.28,'#04122504');grad.addColorStop(.64,'#07132520');grad.addColorStop(1,'#020814e8');box(0,0,1440,810,grad);
  if(prefs.motion){
- const rain=s===3&&g.t%1400<953||s===6&&g.t%1300>810;
+ const r=ambient.rain,phase=r?g.t%r.cycle:0;
+ const rain=r&&phase>=r.from&&phase<r.to;
  for(let i=0;i<(rain?100:49);i++){
  let x=(i*239.8+t*(.13+i%5*.23))%1460-8,y=792-((i*80.32+t*(.315+i%4*.23))%800);
  if(rain){y=(i*151+t*11)%810;line(x,y,x-7,y+19,'#d7f4ff55',1.6)}
- else circle(x,y,i%3+.55,s===5?'#ffb35f9d':s===0||s===3?'#c5fcff99':'#ffe68a94')
+ else circle(x,y,i%3+.55,ambient.particleColor)
  }
- if(s===3&&g.t%1400>=953)box(0,0,1440,810,'#ffbe6b1d');
+ if(ambient.clearTint&&!rain)box(0,0,1440,810,ambient.clearTint);
  }
  for(let i=0;i<g.plats.length;i++){
  const p=g.plats[i],k=p.tile,h=i===0?170:Math.min(p.w*.211,57),w=p.w;
+ if(p.visual&&fighterVisuals[p.visual.split('-')[0]]?.platform?.(g,p))continue;
  if(p.ttl<30&&p.ttl%6>3)continue;
  ct.save();ct.translate(p.x,p.y);
 
@@ -76,6 +80,7 @@ function stagePaint(g){
  }
 }
 function shotPaint(o){
+ if(o.visual&&fighterVisuals[o.visual.split('-')[0]]?.projectile?.(o))return;
  const {x,y,size:r,col:c,kind:k}=o,d=Math.sign(o.vx)||1;
  if(o.ult||k==='star'||k==='fire')glow(x,y,r*1.65,c);
  if(typeof k==='number'){let ratio=k===14?2:k===4?.51:k===13?1.27:k===6?.62:.94;
@@ -114,15 +119,18 @@ function sprite(id,frame,x,y,height,face,skin){
 function color(f){return prefs.contrast?['#00e6ff','#ffb32a','#c9f9ff','#ff94f9'][f.i]:colors[f.i]}
 // Draw nameplates last and stack nearby labels without covering the fighters.
 let nameplates=[];
+function bossPhaseName(f){const def=bossDefinitions[f.boss],names=def.visual.phaseNames;return names?names[Math.min(names.length-1,Math.floor(f.dmg*def.attack.phases/f.hp))]:def.name}
 function renderFighter(g,f){
  if(!alive(f))return;
  let {x,y,size:h,face:d}=f,c=color(f),t=g.t+f.i*11;
  let airborne=f.ground<0,moving=Math.abs(f.vx)>2.9;
+ const visual=fighterVisuals[f.r.visualStyle];
  let a=f.attack;let pose=f.stun?2:f.pose||f.hold||a&&a.age>=a.start-1||f.dash?1:airborne?2:moving?3:0;
- let yoff=!prefs.motion?0:pose===3?-Math.abs(Math.sin(t*.31))*8:pose===0?1.65*Math.cos(t*.07):0;
+ let yoff=!prefs.motion?0:pose===3?0:pose===0?1.65*Math.cos(t*.07):0;
  if(!airborne){
  ct.save();ct.translate(x,y);ct.scale(1,.19);circle(0,0,h*.44,'#061020aa',c,2.3);ct.restore()
  }
+ visual?.ground?.(g,f);
  if(f.meter>=100||f.ultTime||f.boost||f.burn)glow(x,y-h*.49,h*.83,f.burn?'#ff5229':'#ffad2f',.77);
  if(f.ultTime&&[0,3,14,15].includes(f.id)){
  for(let j=0;j<10;j++)star(x+Math.sin(j*4+t*.07)*98,y-42+Math.cos(j*4+t*.07)*88,8,f.r.col)
@@ -131,16 +139,18 @@ function renderFighter(g,f){
  ct.save();
  if(f.ifr>6&&t%7<3||f.dodge>0)ct.globalAlpha=.59;
  if(f.boss>=0){
- const phase=f.boss===3?Math.min(3,Math.floor(f.dmg*4/f.hp)):0;
+ const def=bossDefinitions[f.boss],phase=def.visual.phaseNames?Math.min(def.visual.phaseNames.length-1,Math.floor(f.dmg*def.attack.phases/f.hp)):0;
  bossSprite(f.boss,x,y+yoff,h*1.16,h,d,phase)
  }else{
  if(f.blink>0)ct.filter='brightness(2.6)';
  let angle=f.dodge?t*.43:f.stun?-.33*Math.sign(f.vx):a&&a.age>=a.start?d*(a.y*.39+.09):f.hold?-.18*d:0;
  ct.translate(x,y-h*.47+yoff);ct.rotate(angle);
- sprite(f.id,pose,0,h*.47,h,d,f.skin)
+ if(pose===3&&prefs.motion&&!f.guard&&!f.dodge&&!f.ultTime&&!f.attack&&!f.cast)runSprite(g,f,0,h*.47);
+ else sprite(f.id,pose,0,h*.47,h,d,f.skin)
  }
  ct.restore();
- if(f.guard||f.reflect||f.barrier){
+ visual?.fighter?.(g,f);
+ if(f.guard||f.reflect&&!f.r.traits.restrictedReflection||f.barrier&&!f.barrierTime){
  const radius=h*.68*(f.guard?.72+.28*f.shield/100:1);
  circle(x,y-h*.48,radius,c+'2b',f.parry||f.reflect?'#fffabc':c,4);circle(x,y-h*.48,radius-5,null,'#fff7d399',1.7)
  }
@@ -148,7 +158,7 @@ function renderFighter(g,f){
  if(g.finish&&g.finish.winner===f.team){ 
   glow(x,y-h*.57,h,'#ffef89',.4);for(let j=0;j<7;j++)star(x+Math.sin(j*3+g.over*.033)*85,y-h*.67+Math.cos(j*3+g.over*.033)*78,9,'#ffde80')
  }
- let tag=f.boss>=0?(f.boss===3?['Conquest','War','Famine','Death'][Math.min(3,Math.floor(f.dmg*4/f.hp))]:bosses[f.boss]):f.playerName??(f.i?'CPU '+f.i:'P1');
+ let tag=f.boss>=0?(bossPhaseName(f)):f.playerName??(f.i?'CPU '+f.i:'P1');
  if(g.rules.team===1)tag+=' · '+(f.team===0?'A':'B');
  let tx=clamp(x,62,1378),ty=clamp(y-h-36,31,654),w=Math.max(58,tag.length*10+17);
  nameplates.push({tx,ty,w,c,tag,f});
@@ -176,6 +186,7 @@ function paintNames(){
  }
 }
 function vfx(o){
+ if(typeof o.kind==='string'&&fighterVisuals[o.kind.split('-')[0]]?.effect?.(o))return;
  const {kind:k,x,y,col:c,size:r,age:t,life:n,d,extra}=o,p=t/n,q=1-p;
  ct.save();ct.translate(x,y);ct.globalAlpha=Math.min(1,q*2);
  if(k==='slash'){
@@ -244,8 +255,8 @@ function hud(g){
 }
 function splash(g){
  if(g.cin){
- let f=g.cin.f,c=f.r.col,p=(56-g.cin.t)/56;
- box(0,0,1440,810,'#01051077');ct.save();ct.translate(720,394);
+ let f=g.cin.f,c=f.r.col,duration=f.r.ultimate.cinematicFrames,p=clamp((duration-g.cin.t)/duration,0,1);
+ box(0,0,1440,810,'#01051077');fighterVisuals[f.r.visualStyle]?.cinematic?.(g,f,p);ct.save();ct.translate(720,394);
  ct.scale(1,prefs.motion?Math.min(1,p*9,(1-p)*9):1);ct.rotate(-.035);
  box(-800,-117,1600,234,'#06111bfd');box(-800,-119,1600,3,c);box(-800,116,1600,3,c);
  glow(-404,0,319,c,.6);
