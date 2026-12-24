@@ -1,6 +1,6 @@
 'use strict';
 const dreamerVisuals=fighterCombatVisuals({
- ink:'#e1b7ff',angles:[.25,-.71,.33,-.29],
+ ink:'#e1b7ff',grab:[17,-1.2],angles:[.25,-.71,.33,-.29],
  weapon(x,y,d,a,h,col){
   const xx=x+Math.cos(a)*d*h*.49,yy=y+Math.sin(a)*h*.49;
   poly([x,y-6,xx-d*11,yy-11,xx,yy-2,xx-d*3,yy+9,x-d*9,y+18],'#975dca','#e1b7ff',2);

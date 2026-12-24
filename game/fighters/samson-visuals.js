@@ -1,6 +1,6 @@
 'use strict';
 const samsonVisuals=fighterCombatVisuals({
- ink:'#ffb08b',angles:[.32,-.70,.48,-.26],
+ ink:'#ffb08b',grab:[-14,1.4],angles:[.32,-.70,.48,-.26],
  weapon(x,y,d,a,h,col){
   const [xx,yy]=weaponLine(x,y,d,a,h*.77,col,9);
   poly([xx-d*13,yy-10,xx+d*14,yy-8,xx+d*25,yy+3,xx+d*8,yy+13,xx-d*15,yy+7],

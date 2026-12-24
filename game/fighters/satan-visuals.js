@@ -1,6 +1,6 @@
 'use strict';
 const satanVisuals=fighterCombatVisuals({
- ink:'#ff8c9e',angles:[.36,-.79,.32,-.52],
+ ink:'#ff8c9e',grab:[7,1.6],angles:[.36,-.79,.32,-.52],
  weapon(x,y,d,a,h,col){
   const xx=x+d*Math.cos(a)*h*.50,yy=y+Math.sin(a)*h*.50;
   for(let i=0;i<3;i++)line(x,y+i*7,xx+d*i*3,yy+i*8,col,4);

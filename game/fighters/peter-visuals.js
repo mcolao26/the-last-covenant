@@ -1,6 +1,6 @@
 'use strict';
 const peterVisuals=fighterCombatVisuals({
- ink:'#91ddff',angles:[.51,-.58,.20,-.81],
+ ink:'#91ddff',grab:[1,1.1],angles:[.51,-.58,.20,-.81],
  weapon(x,y,d,a,h,col){
   const [xx,yy]=weaponLine(x,y,d,a,h*.70,col,5);
   poly([xx-d*8,yy+8,xx+d*18,yy-3,xx+d*23,yy-13,xx+d*3,yy-12,xx-d*10,yy-3],'#d5f2ff','#345282',2);

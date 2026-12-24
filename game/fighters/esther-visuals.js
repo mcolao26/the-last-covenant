@@ -1,6 +1,6 @@
 'use strict';
 const estherVisuals=fighterCombatVisuals({
- ink:'#ffbce8',angles:[.86,-.43,.20,-.59],
+ ink:'#ffbce8',grab:[-12,-0.7],angles:[.86,-.43,.20,-.59],
  weapon(x,y,d,a,h,col){
   const [xx,yy]=weaponLine(x,y,d,a,h*.70,'#e7bb74',5);
   gem(xx,yy,10,col);circle(xx,yy,14,null,'#f8d18a',2);

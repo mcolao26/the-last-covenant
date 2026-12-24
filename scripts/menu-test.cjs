@@ -17,6 +17,51 @@ function runMenus(root){
  return vm.runInContext(`
  // Check the new visual paths and their host-to-guest snapshots before stubbing match drawing.
  {
+  const players=[{id:'host',name:'Host',skin:0},{id:'guest',name:'Guest',skin:1}];
+  Net.self='guest';Net.room={lineup:players};
+  const roundtrip=g=>{
+   const packet=JSON.parse(JSON.stringify(pack(g)));
+   const frame=unpack(packet);
+   assert(frame);
+   draw(frame);
+   return frame;
+  };
+  const match=id=>{const g=makeMatch(0,1,[id,0],[0,0],{...baseRules,hazards:0});g.intro=0;return g};
+  for(let id=5;id<16;id++){
+   assert(fighterVisuals[roster[id].visualStyle]);
+   for(const [x,y,index] of [[0,0,0],[1,0,1],[0,-1,2],[0,1,3]]){
+    const g=match(id),f=g.p[0],move=Object.values(f.r.specials)[index];
+    special(g,f,x,y);
+    let guest=roundtrip(g);
+    if(move.startup>0){
+     assert.equal(guest.p[0].cast.duration,move.startup);
+     g.events.shift().fn();
+     guest=roundtrip(g);
+     assert.equal(guest.p[0].cast,null);
+    }
+    assert.deepEqual(guest.shots.map(o=>o.visual),g.shots.map(o=>o.visual));
+    assert.equal(guest.p[0].stance,f.stance);
+    if(id===9&&y===1)assert.equal(guest.plats.find(p=>p.structure==='noah-gate').durability,2);
+   }
+   const g=match(id),f=g.p[0];
+   for(const [type,y,air] of [['light',0,false],['light',-1,false],['light',1,true],['heavy',0,false],['grab',0,false]]){
+    f.ground=air?-1:0;attack(g,f,type,0,y,32);
+    for(const age of [1,f.attack.start,f.attack.start+f.attack.span]){
+     f.attack.age=age;
+     assert.equal(roundtrip(g).p[0].attack.age,age);
+    }
+   }
+   ultimate(g,f);assert.equal(roundtrip(g).cin.t,56);
+   g.cin=null;unleash(g,f);roundtrip(g);
+   for(let tick=0;tick<80;tick++){
+    step(g,[{},{}]);
+    if(tick%3===0)roundtrip(g);
+   }
+  }
+  Net.room=null;Net.self=null;
+  console.log('All 11 updated fighters rendered guest snapshots for specials, directional normals and ultimates.');
+ }
+ {
   const mk=()=>{const g=makeMatch(0,1,[1,7],[0,0],{...baseRules,hazards:0});g.intro=0;return g};
   let g=mk(),f=g.p[0];
   special(g,f,0,0);draw(g);assert(f.cast);

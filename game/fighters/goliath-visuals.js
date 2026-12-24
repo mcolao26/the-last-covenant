@@ -1,6 +1,6 @@
 'use strict';
 const goliathVisuals=fighterCombatVisuals({
- ink:'#ffc178',angles:[.42,-.63,.28,-1.03],
+ ink:'#ffc178',grab:[-18,0],angles:[.42,-.63,.28,-1.03],
  weapon(x,y,d,a,h,col){
   const [xx,yy]=weaponLine(x,y,d,a,h*1.18,col,7);
   poly([xx+d*22,yy,xx+d*2,yy-9,xx-d*12,yy,xx+d*2,yy+10],'#ffe7b2','#624432',2);

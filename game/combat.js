@@ -75,7 +75,6 @@ function canReflectProjectile(f,o){
  return !f.r.traits.restrictedReflection||!!(o.f&&o.f!==f&&o.f.team!==f.team&&!o.ult&&!o.wall&&!o.structure&&!o.protected);
 }
 const hitGroup=(limit=1)=>({limit,hits:new Map()});
-const riposteKind=kind=>kind==='riposte';
 const withinRange=(f,b,range)=>Math.hypot(f.x-b.x,f.y-f.size*.5-b.y+b.size*.5)<=range;
 function consumeStance(g,f){
  f.stance=0;
@@ -87,19 +86,18 @@ function consumeStance(g,f){
 }
 function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,options={}){
  if(!alive(b)||b.ifr>0||b.dodge>0||b.ultTime>0||f===b)return false;
- const grab=kind==='grab',ultimate=kind==='ult',c=f?.r.col||'#ffdb88';
+ const grab=kind==='grab',ultimate=kind==='ult',riposte=kind==='riposte',c=f?.r.col||'#ffdb88';
  const group=options.group;
  if(group&&(group.hits.get(b)??0)>=group.limit)return false;
  const hostile=!!f&&f.team!==b.team;
  const stance=b.stance>0&&b.r.traits.stance;
- if(stance&&hostile&&!grab&&!riposteKind(kind)&&!ultimate&&!projectile&&withinRange(f,b,stance.range)){
+ if(stance&&hostile&&!grab&&!riposte&&!ultimate&&!projectile&&withinRange(f,b,stance.range)){
   consumeStance(g,b);
   if(stance.ifr)b.ifr=stance.ifr;
   if(stance.stun)f.stun=Math.max(f.stun,stance.stun);
   if(stance.damage)harm(g,b,f,stance.damage,-dir,stance.lift,stance.force,'riposte');
   return false;
  }
- const riposte=riposteKind(kind);
  const reflect=!riposte&&b.reflect>0&&(!b.r.traits.restrictedReflection||(!ultimate&&(!projectile||canReflectProjectile(b,projectile))));
  const parry=!riposte&&b.parry>0;
  const barrier=b.barrier&&!(ultimate&&b.barrierTime>0);
@@ -127,7 +125,7 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,optio
  }
  b.dmg+=damage;b.peak=Math.max(b.peak,b.dmg);
  if(f){b.last=f;b.lastHit=420;f.total+=damage;f.combo=f.comboT?f.combo+1:1;f.best=Math.max(f.best,f.combo);f.comboT=50;
- charge(g,f,damage*.30);
+ if(!riposte)charge(g,f,damage*.30);
  const earned=f.r.traits.earnedBarrier;
  if(earned){
   if(alive(f)&&damage>0&&f.team!==b.team&&!f.barrier&&++f.hitCount>=earned.hits){
@@ -431,6 +429,7 @@ function act(g,f,c){
  if(y>0&&f.ground>0&&!c.special&&!c.light&&!c.heavy&&!f.hold&&!f.attack){f.drop=12;f.ground=-1;f.vy=3}
  if(x&&!f.hold&&!f.attack&&!f.pose)f.face=x
  }
+ if(f.stun&&f.dashMove){f.dashMove=null;f.dash=0}
  const committed=!!f.dashMove;
  if(committed){
   const m=f.dashMove;

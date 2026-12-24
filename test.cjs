@@ -5,6 +5,62 @@ const ctx=vm.createContext({assert,console,sound(){},music(){},rnd:()=>((seed=Ma
 require('./scripts/load-combat.cjs')(ctx);
 vm.runInContext(`
 {
+ // Exercise the approved cooldowns and recovery values over the menu's gravity choices.
+ const timing=[
+  [5,[[7,36],[8,44],[0,38],[4,54]],21.35],
+  [6,[[4,24],[8,40],[0,38],[7,34]],22.97],
+  [7,[[11,45],[10,50],[0,40],[13,50]],19.73],
+  [8,[[6,34],[11,47],[0,39],[12,48]],21.35],
+  [9,[[7,39],[6,39],[0,40],[12,74]],22.16],
+  [10,[[6,36],[15,49],[0,42],[8,42]],23],
+  [11,[[8,41],[9,42],[0,39],[7,37]],22.97],
+  [12,[[5,34],[10,46],[0,43],[9,47]],17],
+  [13,[[5,32],[8,42],[0,39],[3,53]],22.97],
+  [14,[[6,34],[7,43],[0,42],[9,47]],24.5],
+  [15,[[5,32],[9,46],[0,44],[10,42]],18]
+ ];
+ for(const [id,moves,lift] of timing){
+  const def=roster[id];
+  assert.deepEqual(Object.values(def.specials).map(m=>[m.startup??0,m.cooldown]),moves);
+  assert.deepEqual([def.ultimate.duration,def.ultimate.cooldown,def.ultimate.poseFrames,def.ultimate.cinematicFrames],[74,76,70,56]);
+  for(const gravity of [.75,1,1.23]){
+   const g=makeMatch(0,1,[id,0],[0,0],{...baseRules,gravity,hazards:0});
+   const f=g.p[0];
+   special(g,f,1,-1);assert(Math.abs(f.vy+lift*Math.sqrt(gravity))<1e-9);
+   const previousY=f.y;
+   special(g,f,1,-1);assert.equal(f.y,previousY);assert.equal(f.recover,true);
+  }
+ }
+}
+{
+ // Hostile-only defenses and accepted-hit budgets across kits.
+ const g=makeMatch(0,1,[9,11,8,13],[0,0,0,0],{...baseRules,team:1,friendly:1,hazards:0});
+ const [noah,peter,samson,esther]=g.p;
+ special(g,noah,0,1);g.events.shift().fn();
+ const gate=g.shots.find(o=>o.structure==='noah-gate');
+ for(const [owner,opts] of [[samson,{}],[peter,{protected:true}],[null,{}],[peter,{ult:true}]]){
+  shoot(g,owner,'wave',gate.x+60,gate.y,-24,0,12,7,10,opts);
+  shots(g);assert.equal(gate.durability,2);
+ }
+ const net=peterPull(.042,11,18);
+ samson.ifr=0;samson.guard=1;
+ assert.equal(harm(g,peter,samson,9,1,.59,.92,'spell',null,{onHit:net}),false);
+ assert.equal(samson.pullUntil??0,0);
+ samson.guard=0;samson.ifr=0;
+ assert(harm(g,peter,samson,9,1,.59,.92,'spell',{reflected:true},{onHit:net}));
+ assert.equal(samson.pullUntil??0,0);
+ const group=hitGroup();
+ noah.ifr=0;noah.guard=1;
+ assert.equal(harm(g,esther,noah,15,1,.78,1,'ult',null,{group}),false);
+ noah.guard=0;noah.ifr=0;
+ assert(harm(g,esther,noah,15,1,.78,1,'ult',null,{group}));
+ noah.ifr=0;
+ assert.equal(harm(g,esther,noah,15,1,.78,1,'ult',null,{group}),false);
+}
+console.log('Approved fighter timing, gravity, team defenses and shared ultimate hit limits passed.');
+`,ctx);
+vm.runInContext(`
+{
  const g=makeMatch(0,1,[15,7],[0,0],{...baseRules,hazards:0});
  const [f,b]=g.p;
  assert.deepEqual([...f.r.stats],[8,9,5,7,8,8]);

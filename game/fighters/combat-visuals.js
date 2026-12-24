@@ -4,6 +4,7 @@ function fighterWarning(o){
  const {x,y,size:r,col:c,life,age,extra,d}=o;
  const progress=clamp(age/life,0,1),stroke=2+progress*2;
  ct.save();
+ if(age<(extra?.dimUntil??0))ct.globalAlpha*=.45;
  if(extra?.from!=null){
   box(extra.from,y-r,extra.to-extra.from,r*2,c+'18');
   line(extra.from,y-r,extra.to,y-r,c+'a0',stroke);
@@ -28,7 +29,7 @@ function weaponLine(x,y,d,angle,length,col,width=5){
  return [x+dx*.70,y+dy*.70];
 }
 function fighterCombatVisuals(style){
- const {key,ink,weapon,detail,projectile,ground,cast,cues,emblem,angles}=style;
+ const {ink,weapon,detail,projectile,ground,cast,cues,emblem,angles,grab=[0,0]}=style;
  return {
   fighter(g,f){
    if(f.boss>=0)return;
@@ -39,9 +40,12 @@ function fighterCombatVisuals(style){
    if(f.stun||f.dodge)return;
    if(attack?.type==='grab'){
     const reach=clamp(attack.age/attack.start,0,1)*attack.reach*.63;
-    const yy=y+(attack.y===1?24:attack.y===-1?-28:0);
-    line(x+d*h*.14,y+7,x+d*reach,yy,ink,7);
-    circle(x+d*reach,yy,8,null,ink,3);
+    const yy=y+(attack.y===1?24:attack.y===-1?-28:grab[0]);
+    const handX=x+d*reach,handY=yy+Math.max(0,attack.age-attack.start)*grab[1];
+    line(x+d*h*.14,y+7,handX,handY,ink,7);
+    if(grab[1]>0)line(x-d*h*.12,y+12,handX,handY,ink,5);
+    ct.beginPath();ct.arc(handX,handY,8,-1.18,1.95);
+    ct.strokeStyle=ink;ct.lineWidth=3;ct.stroke();
     return;
    }
    let angle=angles[0],extent=.75;

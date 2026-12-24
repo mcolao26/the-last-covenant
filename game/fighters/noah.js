@@ -59,7 +59,8 @@ defineFighter({
           durability,maxDurability:durability,noOwnerRecovery:true,visual:structure,expireEffect:'noah-splash',col:f.r.col};
         g.extra.push(p);g.plats.push(p);
         spawnProjectile({kind:15,x:center,y:b,vx:0,vy:0,damage:0,size:53,lifetime,
-          options:{wall:true,blockRadius:54,blockHostileOnly:true,noContact:true,structure,expiresAt,durability,blockEffect:'noah-block'}});
+          options:{wall:true,blockRadius:54,blockHostileOnly:true,noContact:true,structure,expiresAt,durability,
+            visual:'noah-blocker',blockEffect:'noah-block'}});
         fx(g,center,b,'noah-splash',f.r.col,54,24);
       }
     }

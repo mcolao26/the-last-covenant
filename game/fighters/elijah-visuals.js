@@ -1,6 +1,6 @@
 'use strict';
 const elijahVisuals=fighterCombatVisuals({
- ink:'#ffb37f',angles:[.63,-.42,-.11,.48],
+ ink:'#ffb37f',grab:[-7,0.5],angles:[.63,-.42,-.11,.48],
  weapon(x,y,d,a,h,col){
   const [xx,yy]=weaponLine(x,y,d,a,h*.89,col,5);
   star(xx,yy,10,'#ffda8b',5,a);

@@ -69,9 +69,9 @@ defineFighter({
   ultimate:{
     name:"Seven Years of Famine",description:"Grain rises where enemies stood before a final harvest.",
     duration:74,cooldown:76,poseFrames:70,cinematicFrames:56,sound:'magic',cancelOnKO:true,
-    execute({g,x,y,c,targets,ultimateProjectile,ultimateBurst,fx,after}){
+    execute({g,f,x,y,c,targets,ultimateProjectile,ultimateBurst,fx,after}){
       const distance=b=>Math.hypot(b.x-x,(b.y-b.size*.5-y)*.8);
-      const marks=targets.sort((a,b)=>distance(a)-distance(b)||a.i-b.i).slice(0,2)
+      const marks=targets.filter(b=>b.team!==f.team).sort((a,b)=>distance(a)-distance(b)||a.i-b.i).slice(0,2)
         .map(b=>({x:b.x,y:b.y-40}));
       const grain=hitGroup(),harvest=hitGroup();
       for(const mark of marks){

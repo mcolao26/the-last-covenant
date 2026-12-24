@@ -1,6 +1,6 @@
 'use strict';
 const pilateVisuals=fighterCombatVisuals({
- key:'pilate',ink:'#ffb072',angles:[.28,-.28,.17,-.49],
+ ink:'#ffb072',grab:[-8,0],angles:[.28,-.28,.17,-.49],
  weapon(x,y,d,angle,length,col){
   const [tipX,tipY]=weaponLine(x,y,d,angle,length,col,5);
   poly([tipX+d*14,tipY,tipX-d*6,tipY-6,tipX-d*6,tipY+6],'#fff0bf');

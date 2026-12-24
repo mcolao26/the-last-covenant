@@ -1,6 +1,6 @@
 'use strict';
 const davidVisuals=fighterCombatVisuals({
- ink:'#d9fb92',angles:[.68,-.42,.24,-.81],
+ ink:'#d9fb92',grab:[8,0],angles:[.68,-.42,.24,-.81],
  weapon(x,y,d,a,h){
   const xx=x+Math.cos(a)*d*h*.56,yy=y+Math.sin(a)*h*.56;
   const curl=h*.21;

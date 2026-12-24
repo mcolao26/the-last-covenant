@@ -1,6 +1,6 @@
 'use strict';
 const noahVisuals=Object.assign(fighterCombatVisuals({
- ink:'#a4f9ed',angles:[.86,-.36,.55,-.52],
+ ink:'#a4f9ed',grab:[12,0.7],angles:[.86,-.36,.55,-.52],
  weapon(x,y,d,a,h,col){
   const [xx,yy]=weaponLine(x,y,d,a,h,col,6);
   poly([xx,yy-10,xx+d*15,yy-7,xx+d*18,yy+5,xx,yy+11,xx-d*7,yy],'#875d43','#abe5c9',2);
@@ -13,6 +13,7 @@ const noahVisuals=Object.assign(fighterCombatVisuals({
   for(let i=0;i<1+(f.charges??0);i++)circle(x+(i-.5)*14,y-h*.58,5,'#adfee8','#3d8b8a',2);
  },
  projectile(o){
+  if(o.visual==='noah-blocker')return true;
   const d=Math.sign(o.vx)||1;
   const ratio=o.kind===7?.73:o.kind===8?.91:.78;
   prop(o.kind,o.x,o.y+(prefs.motion?Math.sin(o.age*.35)*4:0),o.size*2,o.size*2*ratio,d);

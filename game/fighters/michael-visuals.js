@@ -1,6 +1,6 @@
 'use strict';
 const michaelVisuals=fighterCombatVisuals({
- ink:'#ffe2a3',angles:[.52,-.55,.32,-.88],
+ ink:'#ffe2a3',grab:[-21,1.2],angles:[.52,-.55,.32,-.88],
  weapon(x,y,d,a,h,col){
   const [xx,yy]=weaponLine(x,y,d,a,h*.90,'#fff3c4',8);
   const guardX=x+Math.cos(a)*h*.10*d,guardY=y+Math.sin(a)*h*.10;

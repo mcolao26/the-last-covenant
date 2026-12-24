@@ -63,7 +63,8 @@ defineFighter({
         for(let lane=wave;lane<8;lane+=2){
           const x=edge+(endX-edge)*(lane+.5)/8;
           lanes.push(x);
-          fx(g,x,floor,'michael-warning',wave?'#ebc995':c,48,delay+Math.ceil((floor+50)/17),1,{height:floor+50});
+          fx(g,x,floor,'michael-warning',wave?'#ebc995':c,48,delay+Math.ceil((floor+50)/17),1,
+            {height:floor+50,dimUntil:wave*16});
         }
         after(g,delay,()=>{
           for(const x of lanes){
