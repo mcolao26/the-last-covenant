@@ -405,7 +405,7 @@ function act(g,f,c){
  const free=!f.stun&&!f.ultTime&&!f.dodge;
  if(free&&f.cool<=0&&!f.hold&&c.guard&&!f.guard&&!f.prev.guard&&x&&!f.airDodge){
  f.dodge=15;f.vx=x*14;f.cool=f.r.traits.dodgeCooldown??27;if(!ground){f.airDodge=true;f.vy=-2}
- if(f.r.traits.dodgeEcho){const e=f.r.traits.dodgeEcho;shoot(g,f,'clone',f.x,f.y-53,0,0,e.damage,e.size,e.lifetime)}
+ f.r.traits.onDodge?.(g,f);
  }
  if(!c.guard||!ground||f.stun)f.guard=0;
  if(free&&!f.dodge){
