@@ -120,7 +120,10 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,optio
  if(reward){f.favor=0;force=reward.rewardForce??force}
  let damage=hitPower*g.rules.damage*(f?(.81+f.r.stats[0]*.032)*(f.boost>0?1.26:1):1)*(reward?.rewardMultiplier??1);
  if(f?.r.traits.stunnedHitCharge&&b.stun>0)charge(g,f,f.r.traits.stunnedHitCharge);
- if(f?.r.traits.burnFrames&&kind==='spell')b.burn=f.r.traits.burnFrames;
+ if(hostile&&kind==='spell'&&f.r.traits.burn){
+  const burn=f.r.traits.burn;
+  b.burn=burn.frames;b.burnStart=g.t;b.burnDamage=burn.damage;
+ }
  b.dmg+=damage;b.peak=Math.max(b.peak,b.dmg);
  if(f){b.last=f;b.lastHit=420;f.total+=damage;f.combo=f.comboT?f.combo+1:1;f.best=Math.max(f.best,f.combo);f.comboT=50;
  charge(g,f,damage*.30);
@@ -529,7 +532,7 @@ function world(g){
 }
 function knockout(g,f){
  if(f.dashMove){f.dashMove=null;f.dash=0}
- f.landingMove=null;f.stance=0;f.favor=0;
+ f.landingMove=null;f.stance=0;f.favor=0;f.burn=0;
  f.r.traits.onKO?.(g,f);
  if(f.r.traits.craftsmanship)f.builds=0;
  if(f.cast)f.cast=null;
@@ -570,7 +573,7 @@ function step(g,input){
  for(const f of g.p){
  if(f.out)continue;
  if(f.spawn){if(--f.spawn===0)place(g,f,620+f.i*62);continue}
- for(let k of ['stun','ifr','drop','parry','blink','burn','cool','pose','badge','reflect','dodge','boost','wall','ultTime','lastHit','comboT','chainT','coyote'])if(f[k]>0)f[k]--;
+ for(let k of ['stun','ifr','drop','parry','blink','cool','pose','badge','reflect','dodge','boost','wall','ultTime','lastHit','comboT','chainT','coyote'])if(f[k]>0)f[k]--;
  if(f.stance>0)f.stance--;
  if(f.favor>0)f.favor--;
  f.r.traits.onTick?.(g,f);
@@ -578,7 +581,7 @@ function step(g,input){
  if(f.barrierTime>0&&--f.barrierTime===0){
   if(f.barrier){f.barrier=0;fx(g,f.x,f.y-f.size*.5,(f.r.traits.earnedBarrier?.visual??"mary")+"-shield-fade",f.r.col,f.size*.68,18)}
  }
- if(f.burn>0)f.dmg+=.05;
+ if(f.burn>0&&f.burnStart<g.t){f.burn--;f.dmg+=f.burnDamage}
  if(!f.guard)f.shield=Math.min(100,f.shield+.36);
  charge(g,f,g.train&&g.freeMeter&&!f.i&&!f.cool?100:.01);
  let c=Array.isArray(input)?(input[f.i]??(f.boss>=0?bossAI(g,f):cpu(g,f))):f.i===0?input:f.boss>=0?bossAI(g,f):cpu(g,f);

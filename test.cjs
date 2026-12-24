@@ -5,6 +5,26 @@ const ctx=vm.createContext({assert,console,sound(){},music(){},rnd:()=>((seed=Ma
 require('./scripts/load-combat.cjs')(ctx);
 vm.runInContext(`
 {
+ const g=makeMatch(0,1,[10,7],[0,0],{...baseRules,hazards:0});
+ const [f,b]=g.p;
+ assert.deepEqual([...f.r.stats],[8,6,4,9,8,6]);
+ f.x=500;b.x=720;
+ special(g,f,1,0);assert.equal(f.cast.duration,15);f.x=400;g.events.shift().fn();
+ assert.equal(b.dmg,17*(.81+8*.032));assert.equal(b.burn,60);
+ const damage=b.dmg;
+ g.intro=0;g.stop=0;g.slow=0;g.clock=Infinity;
+ for(let i=0;i<60;i++)step(g,[{},{}]);
+ assert(Math.abs(b.dmg-damage-3)<1e-9);assert.equal(b.burn,0);
+ f.recover=false;special(g,f,0,-1);assert.equal(f.vy,-23);
+ assert.equal(g.shots.at(-1).group.limit,1);
+ ultimate(g,f);g.cin=null;unleash(g,f);
+ assert.deepEqual(g.events.map(e=>e.delay),[4,26,48]);
+ g.events[0].fn();assert.equal(g.events.at(-1).delay,10);g.events.at(-1).fn();
+ assert.equal(g.shots.at(-1).group.limit,2);
+}
+`,ctx);
+vm.runInContext(`
+{
  const g=makeMatch(0,1,[9,7],[0,0],{...baseRules,hazards:0});
  const [f,b]=g.p;
  assert.deepEqual([...f.r.stats],[6,4,7,9,6,7]);
