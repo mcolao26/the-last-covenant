@@ -4,6 +4,46 @@ let seed=7689047;
 const ctx=vm.createContext({assert,console,sound(){},music(){},rnd:()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)});
 require('./scripts/load-combat.cjs')(ctx);
 vm.runInContext(`
+{
+ const g=makeMatch(0,1,[5,7],[0,0],{...baseRules,hazards:0});
+ const [f,b]=g.p;
+ assert.deepEqual([...f.r.stats],[7,6,7,5,5,5]);
+ f.x=600;b.x=675;
+ special(g,f,0,0);
+ assert.equal(f.cast.duration,7);
+ assert.equal(f.cool,36);
+ assert.equal(b.dmg,0);
+ g.events.shift().fn();
+ assert.equal(f.vx,8);
+ assert.equal(b.dmg,16*1.034);
+ b.ifr=0;f.stance=14;
+ harm(g,b,f,10,-1);
+ assert.equal(f.dmg,0);
+ assert.equal(f.stance,0);
+ assert.equal(f.favor,150);
+ assert.equal(f.ifr,0);
+ assert.equal(b.dmg,16*1.034+14*1.034);
+ b.ifr=0;b.x=675;
+ harm(g,f,b,16,1,.7,1,'spell',null,{reward:true});
+ assert.equal(f.favor,0);
+ assert.equal(b.dmg,16*1.034+14*1.034+16*1.034*1.18);
+ f.stance=14;
+ const protectedShot=shoot(g,b,'wave',620,f.y-55,-10,0,12,30,10,{protected:true});
+ assert.equal(reflectShot(g,f,protectedShot),false);
+ const eligible=shoot(g,b,'wave',620,f.y-55,-10,0,12,30,10);
+ assert.equal(reflectShot(g,f,eligible),true);
+ assert.equal(eligible.vx,13);
+ assert.equal(f.stance,0);
+ special(g,f,1,0);g.events.shift().fn();
+ assert.equal(f.dash,12);assert.equal(f.dodge,0);
+ ultimate(g,f);g.cin=null;unleash(g,f);
+ assert.deepEqual(g.events.map(e=>e.delay),[18,62]);
+ g.events[0].fn();
+ const rows=g.shots.filter(o=>o.ult);
+ assert.equal(rows.length,2);assert.equal(rows[0].group,rows[1].group);
+}
+`,ctx);
+vm.runInContext(`
 Math.random=rnd;
 const test=(id=0,opts={})=>{const g=makeMatch(0,1,[id,7],[0,5],{...baseRules,...opts});g.intro=0;return g};
 const once=(g,c={})=>{step(g,c);for(const f of g.p)assert(Number.isFinite(f.x+f.y+f.meter+f.dmg+f.vx+f.vy))};

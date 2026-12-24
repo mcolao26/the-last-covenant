@@ -5,43 +5,45 @@ defineFighter({
   name: "Pilate",
   full: "Pontius Pilate",
   title: "Governor of Judea",
-  role: "Counterattacker",
+  role: "Formation commander",
   ratings: { power: 7, speed: 6, weight: 7, range: 5, recovery: 5, difficulty: 5 },
   size: 120,
   col: "#ff8764",
   ref: "Matthew 27",
   bio: "The Roman governor washes his hands before the crowd. His counter turns an attacker’s force against them.",
   passive: "Roman Authority",
-  perk: "A successful counter empowers your attacks for six seconds.",
-  traits: { counter: { boostFrames: 360, bonusDamage: 4, force: 1.1, lift: 0.62 } },
+  perk: "Counter a hostile attack to empower one thrust or bash within 2.5 seconds.",
+  visualStyle: 'pilate',
+  traits: { restrictedReflection:true, stance:{range:135,damage:14,force:1.10,lift:.62,rewardFrames:150,rewardMultiplier:1.18,visual:'pilate-counter'} },
   ai: { ranged: false, counterSpecial: true, grabProbability: 0.12 },
   meleeSound: "slash",
-  recovery: { baseLift: 17.3, liftPerRating: 0.81, horizontalSpeed: 8, burstRadius: 89, burstDamage: 10 },
-  dashHit: { interval: 4, offsetX: 34, offsetY: -54, radius: 63, damage: 9, force: 0.94 },
+  recovery: { baseLift:17.3,liftPerRating:.81,horizontalSpeed:8,burstRadius:84,burstDamage:9 },
   specials: {
     neutral: {
       name: "Legionary Thrust",
-      cooldown: 34,
-      execute({ g, f, x, d, a, b, areaAttack, fx }) {
-        f.vx=d*13;areaAttack({x: a+d*77, y: b, radius: 80, damage: 15});fx(g,a+d*70,b,'slash',f.r.col,125,17,d);
+      cooldown:36,startup:7,poseFrames:24,visual:true,
+      execute({g,f,d,a,b,areaAttack,fx}) {
+        f.vx=d*8;
+        areaAttack({x:a+d*84,y:b,radius:71,damage:16,force:1.06,reward:true});
+        fx(g,a+d*84,b,'pilate-impact',f.r.col,71,17,d);
       }
     },
     side: {
       name: "Shield Bash",
-      cooldown: 34,
-      execute({ f, d }) {
-        f.vx=17*d;f.dodge=10;f.dash=13;
+      cooldown:44,startup:8,poseFrames:24,visual:true,
+      execute({dash}) {
+        dash({speed:15,duration:12,pulse:6,offsetX:48,offsetY:-54,radius:68,damage:13,force:1.12,reward:true});
       }
     },
     up: {
       name: "Imperial Leap",
-      cooldown: 34
+      cooldown:38
     },
     down: {
       name: "Wash My Hands",
-      cooldown: 45,
+      cooldown:54,startup:4,poseFrames:21,visual:true,
       execute({ f }) {
-        f.reflect=30;
+        f.stance=14;
       }
     }
   },
@@ -53,9 +55,18 @@ defineFighter({
     poseFrames: 70,
     cinematicFrames: 56,
     sound: "strike",
-    execute({ g, x, y, ultimateProjectile, ultimateBurst, after }) {
-      for(let j of [-1,1]){let a=720-810*j;ultimateProjectile({kind: 5, x: a, y: 471, vx: j*13, vy: 0, size: 124, damage: 30, lifetime: 64, force: 1.37});ultimateProjectile({kind: 5, x: a-160*j, y: 488, vx: 13*j, vy: 0, size: 96, damage: 13, lifetime: 78, force: 1.37})}
-      after(g,61,()=>ultimateBurst({x: 720, y: 460, radius: 192, damage: 19, force: 1.33, lift: 0.83}));
+    cancelOnKO:true,
+    execute({g,c,edge,endX,ultimateProjectile,ultimateBurst,after,fx}) {
+      const {floorY}=stageBounds(g),center=(edge+endX)/2,group=hitGroup();
+      fx(g,center,floorY-90,'pilate-lane',c,90,18,1,{from:edge-120,to:endX+120});
+      fx(g,center,floorY-75,'pilate-warning',c,165,62);
+      after(g,18,()=>{
+        for(const d of [-1,1]){
+          ultimateProjectile({kind:5,x:d===1?edge-120:endX+120,y:floorY-90,vx:d*14,vy:0,
+            size:90,damage:26,lifetime:62,force:1.25,group,visual:'pilate-formation'});
+        }
+      });
+      after(g,62,()=>ultimateBurst({x:center,y:floorY-75,radius:165,damage:17,force:1.28}));
     }
   }
 });

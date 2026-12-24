@@ -70,14 +70,38 @@ function after(g,delay,fn){g.events.push({delay,fn})}
 function canReflectProjectile(f,o){
  return !f.r.traits.restrictedReflection||!!(o.f&&o.f!==f&&o.f.team!==f.team&&!o.ult&&!o.wall&&!o.structure&&!o.protected);
 }
-function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null){
+const hitGroup=(limit=1)=>({limit,hits:new Map()});
+const riposteKind=kind=>kind==='riposte';
+const withinRange=(f,b,range)=>Math.hypot(f.x-b.x,f.y-f.size*.5-b.y+b.size*.5)<=range;
+function consumeStance(g,f){
+ f.stance=0;
+ const stance=f.r.traits.stance;
+ f.favor=stance.rewardFrames;
+ charge(g,f,3);
+ fx(g,f.x,f.y-f.size*.5,stance.visual,f.r.col,63,20);
+ return stance;
+}
+function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,options={}){
  if(!alive(b)||b.ifr>0||b.dodge>0||b.ultTime>0||f===b)return false;
  const grab=kind==='grab',ultimate=kind==='ult',c=f?.r.col||'#ffdb88';
- const reflect=b.reflect>0&&(!b.r.traits.restrictedReflection||(!ultimate&&(!projectile||canReflectProjectile(b,projectile))));
+ const group=options.group;
+ if(group&&(group.hits.get(b)??0)>=group.limit)return false;
+ const hostile=!!f&&f.team!==b.team;
+ const stance=b.stance>0&&b.r.traits.stance;
+ if(stance&&hostile&&!grab&&!riposteKind(kind)&&!ultimate&&!projectile&&withinRange(f,b,stance.range)){
+  consumeStance(g,b);
+  if(stance.ifr)b.ifr=stance.ifr;
+  if(stance.stun)f.stun=Math.max(f.stun,stance.stun);
+  if(stance.damage)harm(g,b,f,stance.damage,-dir,stance.lift,stance.force,'riposte');
+  return false;
+ }
+ const riposte=riposteKind(kind);
+ const reflect=!riposte&&b.reflect>0&&(!b.r.traits.restrictedReflection||(!ultimate&&(!projectile||canReflectProjectile(b,projectile))));
+ const parry=!riposte&&b.parry>0;
  const barrier=b.barrier&&!(ultimate&&b.barrierTime>0);
- if(!grab&&(b.parry>0||reflect||barrier||b.guard)){
+ if(!grab&&(parry||reflect||!riposte&&b.guard||barrier)){
   sound('parry');fx(g,b.x,b.y-57,'ring','#aff7ff',92);
-  if(b.parry>0||reflect){
+  if(parry||reflect){
    charge(g,b,3);b.ifr=12;
    if(f){f.stun=19;if(b.r.traits.counter&&reflect){const counter=b.r.traits.counter;b.boost=counter.boostFrames;harm(g,b,f,power+counter.bonusDamage,-dir,counter.lift,counter.force,'grab')}}
   }else if(barrier){
@@ -87,7 +111,11 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null){
   else{b.shield-=power*2.3;b.vx+=dir*3;if(b.shield<=0){b.guard=0;b.stun=75;b.shield=25;fx(g,b.x,b.y-70,'nova','#ffe7b8',96)}}
   return false
  }
- let damage=power*g.rules.damage*(f?(.81+f.r.stats[0]*.032)*(f.boost>0?1.26:1):1);
+ if(group)group.hits.set(b,(group.hits.get(b)??0)+1);
+ const reward=hostile&&f.favor>0&&options.reward&&f.r.traits.stance;
+ const hitPower=power+(reward?.bonusDamage??0);
+ if(reward){f.favor=0;force=reward.rewardForce??force}
+ let damage=hitPower*g.rules.damage*(f?(.81+f.r.stats[0]*.032)*(f.boost>0?1.26:1):1)*(reward?.rewardMultiplier??1);
  if(f?.r.traits.stunnedHitCharge&&b.stun>0)charge(g,f,f.r.traits.stunnedHitCharge);
  if(f?.r.traits.burnFrames&&kind==='spell')b.burn=f.r.traits.burnFrames;
  b.dmg+=damage;b.peak=Math.max(b.peak,b.dmg);
@@ -100,9 +128,13 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null){
    fx(g,f.x,f.y-f.size*.5,earned.visual+"-shield-gain",f.r.col,f.size*.68,24)
   }
  }else if(f.r.traits.barrierEveryHits&&++f.hitCount%f.r.traits.barrierEveryHits===0)f.barrier=1}
- const strength=(3.7+power*.32+(b.dmg**1.1)*(.038+power*.0016))*g.rules.launch*force*(1.21-b.r.stats[2]*.036)*(b.ground>=0?(b.r.traits.groundedKnockback??1):1);
- if(b.boss<0&&!(b.r.traits.armorDamageThreshold&&b.hold&&power<b.r.traits.armorDamageThreshold)){
+ const strength=(3.7+hitPower*.32+(b.dmg**1.1)*(.038+hitPower*.0016))*g.rules.launch*force*(1.21-b.r.stats[2]*.036)*(b.ground>=0?(b.r.traits.groundedKnockback??1):1);
+ const armorFrames=b.r.traits.armorDamageThreshold&&(b.hold||b.dashMove&&b.dashMove.age<b.dashMove.armor);
+ const armored=armorFrames&&!grab&&!ultimate&&power<b.r.traits.armorDamageThreshold;
+ if(b.boss<0&&!armored){
  if(b.cast)b.cast=null;
+ if(b.dashMove){b.dashMove=null;b.dash=0}
+ if(b.landingMove)b.landingMove=null;
  b.vx=(dir||1)*strength*(up>.94?.34:1);b.vy=-strength*up;
  b.stun=Math.round(clamp(strength*1.53+power*.44,9,57));b.ground=-1;b.ledge=0;b.hold=0;b.attack=null;b.cool=0;b.guard=0;
  if(b.vy>0)b.drop=7
@@ -114,11 +146,12 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null){
  if(strength>23&&b.lives===1&&b.boss<0){g.slow=16;g.focus=[b.x,b.y-60];g.flash=6}
  if(ultimate)b.ultHit=f;
  else b.ultHit=null;
+ if(hostile)options.onHit?.(g,f,b,{armored,kind,projectile});
  return true
 }
-function blast(g,f,x,y,r,p,force=1,up=.7,kind='spell'){
+function blast(g,f,x,y,r,p,force=1,up=.7,kind='spell',options={}){
  fx(g,x,y,'nova',f?.r.col||'#ffb458',r,24);
- for(const b of f?enemies(g,f):g.p.filter(alive))if(Math.hypot(b.x-x,b.y-b.size*.5-y)<r+b.size*.25)harm(g,f,b,p,Math.sign(b.x-x)||1,up,force,kind)
+ for(const b of f?enemies(g,f):g.p.filter(alive))if(Math.hypot(b.x-x,b.y-b.size*.5-y)<r+b.size*.25)harm(g,f,b,p,Math.sign(b.x-x)||1,up,force,kind,null,options)
 }
 function attack(g,f,type,x,y,amount=0){
  let heavy=type==='heavy',grab=type==='grab',air=f.ground===-1;
@@ -146,7 +179,9 @@ function melee(g,f){
  m.hit.add(b);
  let up=y===-1?1.15:y===1?air?-.96:.32:.61;
  if(type==='grab'&&!b.ifr&&!b.dodge&&!b.ultTime&&b.boss<0){b.x=f.x+45*d;b.y=f.y-15;fx(g,b.x,b.y-40,'ring','#ffde95',55)}
- harm(g,f,b,power,d,up,force*(type==='grab'&&f.r.traits.throwForce?f.r.traits.throwForce.base+f.dmg/f.r.traits.throwForce.damageDivisor:1),type)
+ const throwForce=type==='grab'&&f.r.traits.throwForce;
+ const multiplier=throwForce?Math.min(throwForce.max??Infinity,throwForce.base+f.dmg/throwForce.damageDivisor):1;
+ harm(g,f,b,power,d,up,force*multiplier,type,null,{onHit:f.r.traits.normalHit})
  }
 }
 function platform(g,f,tile,w=154){
@@ -159,37 +194,43 @@ function special(g,f,x,y){
  const m=y<0?2:y>0?3:x?1:0;
  if(m===2&&f.recover)return;
  const move=f.r.specials[specialKeys[m]];
- if(move.canCast&&!move.canCast(f))return;
+ if(move.grounded&&f.ground<0||move.canCast&&!move.canCast(f,g))return;
  if(f.ifr>28)f.ifr=0;
  if(x)f.face=x;
  const d=f.face;
  f.cool=move.cooldown;f.pose=move.poseFrames??17;f.specialName=move.name;f.badge=40;
- move.begin?.({g,f,d,x,y});
+ const origin={x:f.x,y:f.y-55};
+ move.begin?.({g,f,d,x,y,origin,fx});
 
  const execute=()=>{
+  if(move.grounded&&f.ground<0)return;
   // Use the release position for delayed casts; normal moves still execute immediately.
   const a=f.x,b=f.y-55;
   const projectile=({kind,speed,damage,size=31,verticalSpeed=0,lifetime=68,options={}})=>
    shoot(g,f,kind,a+d*40,b,speed*d,verticalSpeed,damage,size,lifetime,options);
-  const burst=({radius,damage,force=1})=>blast(g,f,a,b,radius,damage,force);
+  const group=move.groupRecovery?hitGroup():undefined;
+  const burst=({radius,damage,force=1})=>blast(g,f,a,b,radius,damage,force,.7,'spell',{group});
   const spawnProjectile=({kind,x,y,vx,vy,damage,size,lifetime,options={}})=>
    shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,options);
-  const areaAttack=({x,y,radius,damage,force=1,lift=.7,kind='spell'})=>
-   blast(g,f,x,y,radius,damage,force,lift,kind);
+  const areaAttack=({x,y,radius,damage,force=1,lift=.7,kind='spell',...options})=>
+   blast(g,f,x,y,radius,damage,force,lift,kind,options);
+  const dash=({speed,duration, ...config})=>{
+   f.vx=d*speed;f.dash=duration;f.dashMove={...config,age:0,d};
+  };
   sound(m===2?'jump':'shot');
   if(m===2){
    const r=f.r.recovery;
    f.recover=true;f.ground=-1;f.vy=(-r.baseLift-f.r.stats[4]*r.liftPerRating)*Math.sqrt(g.rules.gravity);
    f.vx=x*r.horizontalSpeed;f.coyote=0;
   }
-  move.execute?.({g,f,x,y,d,a,b,projectile,burst,spawnProjectile,areaAttack,fx,after,alive,rand,platform});
+  move.execute?.({g,f,x,y,d,a,b,origin,projectile,burst,spawnProjectile,areaAttack,fx,after,alive,rand,platform,group,dash});
   if(m===2){
    burst({radius:f.r.recovery.burstRadius,damage:f.r.recovery.burstDamage,force:f.r.recovery.burstForce??1});
    fx(g,a,b,'rise',f.r.col,90,25);
   }
  };
  if(move.startup>0){
-  const cast=f.cast={name:move.name,start:g.t,duration:move.startup};
+  const cast=f.cast={name:move.name,start:g.t,duration:move.startup,...(move.visual?{d,x:origin.x,y:origin.y}:null)};
   after(g,move.startup,()=>{
    if(f.cast!==cast)return;
    f.cast=null;
@@ -205,21 +246,27 @@ function ultimate(g,f){
 function unleash(g,f){
  const {edge,endX}=stageBounds(g);
  const d=f.face,x=f.x,y=f.y-f.size*.5,c=f.r.col;
- const ultimateProjectile=({kind,x,y,vx,vy,size,damage=33,lifetime=95,force=1.37,visual})=>
-  shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,{ult:true,pierce:true,force,...(visual?{visual}:{})});
- const ultimateBurst=({x,y,radius,damage=35,force=1.33,lift=.83})=>{
-  blast(g,f,x,y,radius,damage,force,lift,'ult');g.shake=14;g.flash=8;sound('blast')
+ const ultimateProjectile=({kind,x,y,vx,vy,size,damage=33,lifetime=95,force=1.37,...options})=>
+  shoot(g,f,kind,x,y,vx,vy,damage,size,lifetime,{ult:true,pierce:true,force,...options});
+ const ultimateBurst=({x,y,radius,damage=35,force=1.33,lift=.83,...options})=>{
+  blast(g,f,x,y,radius,damage,force,lift,'ult',options);g.shake=14;g.flash=8;sound('blast')
  };
  const areaAttack=({x,y,radius,damage,force=1,lift=.7,kind='spell'})=>
   blast(g,f,x,y,radius,damage,force,lift,kind);
  sound(f.r.ultimate.sound);
  const targets=enemies(g,f);
- f.r.ultimate.execute({g,f,d,x,y,c,targets,ultimateProjectile,ultimateBurst,areaAttack,fx,after,near,clamp,edge,endX});
+ const schedule=f.r.ultimate.cancelOnKO?(g,delay,fn)=>{
+  after(g,delay,()=>{if(alive(f)&&f.ultTime>0)fn()});
+ }:after;
+ f.r.ultimate.execute({g,f,d,x,y,c,targets,ultimateProjectile,ultimateBurst,areaAttack,fx,after:schedule,near,clamp,edge,endX});
 }
 function reflectShot(g,b,o){
- if(o.ult||!o.vx||!(b.parry>0||(b.reflect>0&&canReflectProjectile(b,o))))return false;
+ const stance=alive(b)&&!b.ultTime&&b.stance>0&&canReflectProjectile(b,o);
+ if(o.ult||!o.vx||!(stance||b.parry>0||(b.reflect>0&&canReflectProjectile(b,o))))return false;
  if(b.r.traits.restrictedReflection&&b.reflect>0&&canReflectProjectile(b,o))fx(g,o.x,o.y,'mary-reflect',b.r.col,75,20);
- o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;charge(g,b,3);sound('parry');
+ o.vx*=-1.3;o.vy*=-1;o.f=b;o.hit.clear();o.life+=28;o.reflected=true;
+ if(stance)consumeStance(g,b);else charge(g,b,3);
+ sound('parry');
  if(b.r.traits.counter)b.boost=b.r.traits.counter.boostFrames;
  return true
 }
@@ -278,10 +325,10 @@ function shots(g){
   }
   if(o.wall&&!o.blockRadius)for(const s of g.shots)if(s.f!==o.f&&!s.ult&&!s.wall&&near(o,s)<55)s.life=0;
   for(const b of o.f?enemies(g,o.f):g.p.filter(alive)){
-   if(!projectileTouches(o,b)||(o.platformTop!=null&&b.y<=o.platformTop+2)||(o.contactHostileOnly&&o.f.team===b.team))continue;
+   if(o.noContact||!projectileTouches(o,b)||(o.platformTop!=null&&b.y<=o.platformTop+2)||(o.contactHostileOnly&&o.f.team===b.team))continue;
    if(reflectShot(g,b,o))break;
    o.hit.add(b);
-   let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell',o);
+   let got=harm(g,o.f,b,o.power,Math.sign(o.vx)||Math.sign(b.x-o.x)||1,o.ult?.78:.59,o.force||1,o.ult?'ult':o.grab?'grab':'spell',o,o);
    if(o.impactEffect)fx(g,o.x,o.y,o.impactEffect,o.col,o.size,24);
    if(got&&o.pull&&b.boss<0){b.vx=(o.f.x-b.x)*.065;b.vy=-5;b.stun=30}
    if(!o.pierce&&!o.wall){o.life=0;break}
@@ -377,9 +424,15 @@ function act(g,f,c){
  if(y>0&&f.ground>0&&!c.special&&!c.light&&!c.heavy&&!f.hold&&!f.attack){f.drop=12;f.ground=-1;f.vy=3}
  if(x&&!f.hold&&!f.attack&&!f.pose)f.face=x
  }
- if(f.dash>0){f.dash--;const h=f.r.dashHit??{interval:4,offsetX:34,offsetY:-54,radius:63,damage:9,force:.94};if(f.dash%h.interval===0)blast(g,f,f.x+h.offsetX*f.face,f.y+h.offsetY,h.radius,h.damage,h.force)}
+ const committed=!!f.dashMove;
+ if(committed){
+  const m=f.dashMove;
+  if(m.age===m.pulse)blast(g,f,f.x+m.offsetX*m.d,f.y+m.offsetY,m.radius,m.damage,m.force,.7,'spell',m);
+  m.age++;
+  if(--f.dash===0)f.dashMove=null;
+ }else if(f.dash>0){f.dash--;const h=f.r.dashHit??{interval:4,offsetX:34,offsetY:-54,radius:63,damage:9,force:.94};if(f.dash%h.interval===0)blast(g,f,f.x+h.offsetX*f.face,f.y+h.offsetY,h.radius,h.damage,h.force)}
  let max=4.6+f.r.stats[1]*.54;
- if(!f.dodge&&!f.dash&&!f.stun&&!f.ledge){
+ if(!f.dodge&&!f.dash&&!committed&&!f.stun&&!f.ledge){
  const accel=ground?.27:(f.r.traits.airAcceleration??.105);
  if(!f.ultTime||f.r.traits.moveDuringUltimate)f.vx+=((f.guard||f.hold?0:x)*max-f.vx)*accel;
  else f.vx*=.91;
@@ -470,6 +523,9 @@ function world(g){
  g.loot.push(...drops)
 }
 function knockout(g,f){
+ if(f.dashMove){f.dashMove=null;f.dash=0}
+ f.landingMove=null;f.stance=0;f.favor=0;
+ f.r.traits.onKO?.(g,f);
  if(f.r.traits.craftsmanship)f.builds=0;
  if(f.cast)f.cast=null;
  if(f.r.traits.earnedBarrier){f.hitCount=0;f.barrier=0;f.barrierTime=0}
@@ -510,6 +566,9 @@ function step(g,input){
  if(f.out)continue;
  if(f.spawn){if(--f.spawn===0)place(g,f,620+f.i*62);continue}
  for(let k of ['stun','ifr','drop','parry','blink','burn','cool','pose','badge','reflect','dodge','boost','wall','ultTime','lastHit','comboT','chainT','coyote'])if(f[k]>0)f[k]--;
+ if(f.stance>0)f.stance--;
+ if(f.favor>0)f.favor--;
+ f.r.traits.onTick?.(g,f);
  if(f.intercessionCooldown>0)f.intercessionCooldown--;
  if(f.barrierTime>0&&--f.barrierTime===0){
   if(f.barrier){f.barrier=0;fx(g,f.x,f.y-f.size*.5,(f.r.traits.earnedBarrier?.visual??"mary")+"-shield-fade",f.r.col,f.size*.68,18)}
