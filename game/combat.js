@@ -65,6 +65,9 @@ function charge(g,f,n){
 function shoot(g,f,kind,x,y,vx,vy,power,size,life,opts={}){
  const o={f,kind,x,y,vx,vy,power,size,life,age:0,col:f?.r.col||'#ffb64e',hit:new Set(),...opts};g.shots.push(o);return o
 }
+function replaceNativeShots(g,f,tag){
+ g.shots=g.shots.filter(o=>o.f!==f||o.native!==tag||o.reflected);
+}
 function after(g,delay,fn){g.events.push({delay,fn})}
 // Restricted reflections exclude hazards, allies (even with friendly fire), ultimates and structures.
 function canReflectProjectile(f,o){
