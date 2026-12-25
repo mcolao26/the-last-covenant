@@ -167,7 +167,7 @@ vm.runInContext(`
  const [f,b]=g.p;
  assert.deepEqual([...f.r.stats],[8,6,4,9,8,6]);
  f.x=500;b.x=720;
- special(g,f,1,0);assert.equal(f.cast.duration,15);f.x=400;g.events.shift().fn();
+ special(g,f,1,0);assert.equal(f.cast.duration,15);f.x=430;g.events.shift().fn();
  assert.equal(b.dmg,17*(.81+8*.032));assert.equal(b.burn,60);
  const damage=b.dmg;
  g.intro=0;g.stop=0;g.slow=0;g.clock=Infinity;

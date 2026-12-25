@@ -1,5 +1,9 @@
 'use strict';
 const arenaDefinitions = [];
+function arenaEase(value) {
+  const progress = Math.max(0, Math.min(1, value));
+  return progress * progress * (3 - 2 * progress);
+}
 function defineArena(def) {
   if (!Number.isInteger(def.id) || def.id < 0 || arenaDefinitions[def.id]) {
     throw new Error('Invalid or duplicate arena ID: ' + def.id);
@@ -12,5 +16,9 @@ function defineArena(def) {
     (def.shift.signals && def.shift.at%def.shift.signals!==0))) {
     throw new Error('Invalid shift timing for ' + def.name);
   }
+  if (def.collision) def.collision = {
+    stepUp: 10, stepDown: 12, contact: 3, seam: 2, landing: 2, epsilon: .01,
+    maxSlope: Math.tan(35*Math.PI/180), connections: [], ...def.collision
+  };
   arenaDefinitions[def.id] = def;
 }

@@ -58,38 +58,43 @@ function terrain(g){
   (g.t>=p.expiresAt||(p.requiresWall!==false&&!g.shots.some(o=>o.life>0&&o.structure===p.structure&&o.f?.i===p.owner&&o.expiresAt===p.expiresAt))))removeLinkedPlatform(g,p);
  const arena=arenas[g.stage],t=g.t,h=g.rules.hazards,shift=h&&arena.shift;
  const shifted=shift&&t>=shift.at;
- const progress=shifted?clamp((t-shift.at)/(shift.duration??120),0,1):0;
+ const phaseProgress=(delay=0)=>arenaEase((t-shift.at-delay)/Math.max(1,(shift.duration??120)-delay));
+ const progress=shifted?phaseProgress():0;
  const weather=g.weather=stageWeather(g);
  const prior=g.plats;
- const platform=(p,key)=>{
+ const platform=(p,key,arrival=progress)=>{
   const motion=h&&p.motion;
   const phase=motion?Math.sin(t*motion.frequency+(motion.phase??0)):0;
   const scale=shifted?(motion?.after??0)+(1-(motion?.after??0))*(1-progress):1;
   const gust=p.gustOffset&&weather?.active?weather.dir*p.gustOffset*weather.swell:0;
-  return {key,x:p.x+phase*(motion?.horizontal??0)*scale+(p.arrival?.x??0)*(1-progress)+gust,
-   y:p.y+phase*(motion?.amplitude??0)*scale+(p.arrival?.y??0)*(1-progress),w:p.width,
+  return {key,x:p.x+phase*(motion?.horizontal??0)*scale+(p.arrival?.x??0)*(1-arrival)+gust,
+   y:p.y+phase*(motion?.amplitude??0)*scale+(p.arrival?.y??0)*(1-arrival),w:p.width,
    tile:p.tile??arena.tile,rise:p.rise,solid:p.solid,ledge:p.ledge,style:p.style};
  };
+ const redSea=arena.id===0;
  g.plats=[platform(arena.floor,'floor')];
- if(arena.collision&&shifted){
+ if(redSea&&shifted){
   g.plats=redSeaTerrain(arena,t,platform);
  }else{
  arena.platforms.forEach((p,i)=>{
   if(shifted&&p.before&&t>=shift.at+(p.removeAfter??0)||h&&p.visibility&&t%p.visibility.cycle<p.visibility.visibleFrom)return;
   if(shifted&&p.settle){
-   const {x=p.x,y=p.y,style=p.style}=p.settle;
-   p={...p,x:p.x+(x-p.x)*progress,y:p.y+(y-p.y)*progress,style:progress>=1?style:p.style};
+   const {x=p.x,y=p.y,delay,style=p.style}=p.settle;
+   const travel=phaseProgress(delay);
+   p={...p,x:p.x+(x-p.x)*travel,y:p.y+(y-p.y)*travel,style:travel>=1?style:p.style};
   }
   g.plats.push(platform(p,i));
  });
- if(shifted)shift.add?.forEach((p,i)=>g.plats.push(platform(p,'shift-'+i)));
+ if(shifted)shift.add?.forEach((p,i)=>{
+  if(t>=shift.at+(p.delay??0))g.plats.push(platform(p,'shift-'+i,phaseProgress(p.delay)));
+ });
  }
  g.extra=g.extra.filter(p=>p.expiresAt!=null?(p.ttl=p.expiresAt-g.t)>0:--p.ttl>0);g.plats.push(...g.extra);
  const crossing=arena.collision;
  if(crossing){
   g.previousTerrain=t===g.terrainTick+1?new Map(prior.filter(p=>p.key!=null).map(p=>[p.key,p])):null;
   g.terrainTick=t;
-  if(shifted)for(const item of [...g.loot,...(g.slicks??[])]){
+  if(redSea&&shifted)for(const item of [...g.loot,...(g.slicks??[])]){
    if(item.key==null||g.plats.some(p=>p.key===item.key))continue;
    const next=g.plats.find(p=>p.key===redSeaSuccessor(item.key,item.x));
    if(next){item.key=next.key;item.offset=item.x-next.x}
@@ -100,7 +105,7 @@ function terrain(g){
   const previous=f.ledge?prior.find(p=>p.key===f.ledgeKey):prior[f.ground];
   if(!previous)continue;
   let next=g.plats.findIndex(p=>previous.key==null?p===previous:p.key===previous.key);
-  if(next<0&&crossing&&shifted){
+  if(next<0&&redSea&&shifted){
    const x=f.ledge?previous.x+(f.ledgeDir===-1?previous.w:0):f.x;
    const key=redSeaSuccessor(previous.key,x);
    next=g.plats.findIndex(p=>p.key===key);
@@ -665,7 +670,7 @@ function physics(g,f){
   if(ground>=0){f.ground=ground;f.y=level;f.vy=0;return}
  }
  if(f.ground>=0){f.coyote=6;f.jumps=1}f.ground=-1;
- if(f.vy>=0){
+ if(f.vy>=0||crossing&&g.stage!==0){
  let landing=-1;
  if(crossing){
   const hit=sweepArenaLanding(g,f,crossing,sweepX,sweepY,departed);
@@ -710,6 +715,7 @@ function physics(g,f){
    const direction=f.x<p.x+p.w/2?1:-1;
    const ledgeX=direction===1?p.x:p.x+p.w,ledgeY=surfaceY(p,ledgeX);
    if(Math.abs(f.x-ledgeX)>=29||f.y<=ledgeY||f.y>=ledgeY+102)continue;
+   if(crossing&&g.stage!==0&&f.vy<0&&f.vx*direction<=0)continue;
    if(crossing&&connectedSurface(g,crossing,g.plats.indexOf(p),ledgeX,-direction)>=0)continue;
    if(g.plats.some(q=>q!==p&&onSpan(q,ledgeX-direction*19)&&Math.abs(surfaceY(q,ledgeX-direction*19)-ledgeY)<24))continue;
    f.ledge=39;f.ledgeKey=p.key;f.ledgeDir=direction;f.ifr=29;f.vy=f.vx=0;
@@ -751,7 +757,7 @@ function world(g){
    if(t===shift.at){
     msg(g,shift.message,shift.duration??120);
     if(shift.sound&&!shift.signals)sound(shift.sound);
-    g.shake=shift.effect==='dust'||shift.effect==='ground'?6:0;
+    g.shake=['dust','ground','breach','cloud'].includes(shift.effect)?6:0;
    }
   }
   const warning=arena.hazards.warning;
