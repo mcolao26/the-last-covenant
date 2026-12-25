@@ -716,6 +716,8 @@ function physics(g,f){
    const ledgeX=direction===1?p.x:p.x+p.w,ledgeY=surfaceY(p,ledgeX);
    if(Math.abs(f.x-ledgeX)>=29||f.y<=ledgeY||f.y>=ledgeY+102)continue;
    if(crossing&&g.stage!==0&&f.vy<0&&f.vx*direction<=0)continue;
+   // Let fighters run off the edge while their momentum carries them away.
+   if((f.x-ledgeX)*direction<0&&f.vx*direction<0)continue;
    if(crossing&&connectedSurface(g,crossing,g.plats.indexOf(p),ledgeX,-direction)>=0)continue;
    if(g.plats.some(q=>q!==p&&onSpan(q,ledgeX-direction*19)&&Math.abs(surfaceY(q,ledgeX-direction*19)-ledgeY)<24))continue;
    f.ledge=39;f.ledgeKey=p.key;f.ledgeDir=direction;f.ifr=29;f.vy=f.vx=0;

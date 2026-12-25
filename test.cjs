@@ -784,6 +784,30 @@ for(const [i,a] of arenas.entries()){
  assert.equal(a.kos,1);
 }
 console.log('Arena shifts, different layouts, moving platforms, weather, pickups, expanded blast bounds and KO impact frames passed.');
+for(const stage of [0,1])for(const direction of [-1,1]){
+ const g=makeMatch(0,stage,[1,0],[0,0],{...baseRules,hazards:0});
+ g.intro=0;
+ const [f]=g.p,{edge,endX}=stageBounds(g),ledgeX=direction<0?edge:endX;
+ const ground=g.plats.findIndex(p=>direction<0?p.x===edge:p.x+p.w===endX);
+ const ledgeY=surfaceY(g.plats[ground],ledgeX);
+ f.x=ledgeX-direction*16;
+ f.ground=ground;
+ f.y=surfaceY(g.plats[ground],f.x);
+ for(let t=0;t<12&&f.ground>=0;t++)step(g,[{x:direction},{}]);
+ assert.equal(f.ground,-1,'running off an edge leaves the fighter airborne');
+ assert.equal(f.ledge,0,'leaving the ground does not grab the ledge');
+ for(const input of [{x:direction},{},{}]){
+  step(g,[input,{}]);
+  assert.equal(f.ledge,0,'outward movement does not grab the ledge');
+  assert(f.vy>=0,'the fighter does not rise after leaving the edge');
+ }
+ assert(f.vy>0&&f.y>ledgeY,'the fighter falls below the edge');
+ Object.assign(f,{x:ledgeX+direction*18,y:ledgeY+20,vx:-direction*4,vy:1});
+ step(g,[{x:-direction},{}]);
+ assert(f.ledge>0,'moving back toward the edge can still grab it');
+ step(g,[{jump:true},{}]);
+ assert(f.vy<0,'jumping from a grabbed ledge still works');
+}
 for(let i=0;i<10;i++){
  let g=makeMatch(0,i,[i,i+1,(i+9)%16,(i+4)%16],[3,5,7,4],{...baseRules,items:1,time:2,team:i%3});
  for(let j=0;j<18000&&!g.finish;j++)once(g,cpu(g,g.p[0]));
