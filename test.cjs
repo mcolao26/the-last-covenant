@@ -1,5 +1,6 @@
 // Headless tests. Run with node test.cjs from the repository.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+require('./scripts/item-test.cjs');
 let seed=7689047;
 const ctx=vm.createContext({assert,console,sound(){},music(){},rnd:()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)});
 require('./scripts/load-combat.cjs')(ctx);
@@ -753,19 +754,6 @@ for(const [i,a] of arenas.entries()){
  advance(g,h.at+h.duration);assert(b.dmg>0);
  advance(g,arenas[6].shift.at+1);assert.equal(g.weather.kind,'runoff');
 
- g=mk(1,{items:1});[f]=g.p;
- advance(g,390);assert.equal(g.loot.length,1);assert(g.nextItem>=870&&g.nextItem<=1110);
- for(const id of [8,9,10]){
-  g.loot=[{x:f.x,y:f.y-39,k:id,t:30}];world(g);
-  if(id===9){assert(f.rope);continue}
-  assert.equal(f.heldItem,id);f.cool=0;
-  act(g,f,{light:true,x:1,y:0});assert.equal(f.heldItem,null);
- }
- for(let i=0;i<40;i++)shots(g);
- assert(g.slicks.some(s=>s.width===78));
- Object.assign(f,{x:65,y:677,vx:0,vy:8,ground:-1,stun:0,recover:true});
- physics(g,f);assert(!f.rope&&f.vy<0);
-
  g=mk(1);[f]=g.p;
  Object.assign(f,{x:-90,y:870,vx:0,vy:0,ground:-1});step(g,[{},{}]);
  assert.equal(f.falls,0);
@@ -783,7 +771,7 @@ for(const [i,a] of arenas.entries()){
  for(let i=0;i<12;i++)step(g,[{},{}]);
  assert.equal(a.kos,1);
 }
-console.log('Arena shifts, different layouts, moving platforms, weather, pickups, expanded blast bounds and KO impact frames passed.');
+console.log('Arena shifts, different layouts, moving platforms, weather, expanded blast bounds and KO impact frames passed.');
 for(const stage of [0,1])for(const direction of [-1,1]){
  const g=makeMatch(0,stage,[1,0],[0,0],{...baseRules,hazards:0});
  g.intro=0;

@@ -19,12 +19,20 @@ function sound(k){
  if(a.voice)playing.forEach(b=>{if(b.voice&&b!==a){b.pause();playing.delete(b)}});
  playing.add(a);volume();a.currentTime=0;a.play().catch(()=>playing.delete(a))
 }
-function clearInput(){kstate={};queued={};acc=0;if(game)game.buffer={}}
+// Preserve the order of quick taps, including press/release pairs between
+// frames. The regular button state is still used for movement and attacks.
+const itemTaps=[];
+function queueItemTap(key){
+ const player=game?.p[game.localIndex??0];
+ if(!game?.rules.items||game.intro||game.finish||player?.spawn||player?.out)return;
+ itemTaps.push(key)
+}
+function clearInput(){kstate={};queued={};itemTaps.length=0;acc=0;if(game)game.buffer={}}
 function begin(){
  clearInput();fromPause=false;
  let a=[...ids],l=[...lv],r={...rules},b=-1,s=stage;
  if(mode>0&&mode<4){
-  r={...baseRules,time:0,lives:mode===1?2:3,team:2};
+  r={...baseRules,items:0,time:0,lives:mode===1?2:3,team:2};
   a=[ids[0]];l=[0];
   if(mode===3||mode===1&&round===6||mode===2&&round%5===0){
    b=mode===3?boss:mode===1?2:(round/5-1)%4;s=bossArena[b];a.push(bossKit[b]);l.push(mode===2?Math.min(10,3+round/5):6)
@@ -72,7 +80,11 @@ document.addEventListener('keydown',e=>{
  }
  if(screen==='play'&&!dialog){
  e.preventDefault();if(code==='Escape'&&!e.repeat)pause();
- else if(!e.repeat){kstate[code]=true;queued[code]=true}
+ else if(!e.repeat){
+   kstate[code]=true;queued[code]=true;
+   if(code===prefs.bindings.item)queueItemTap('item');
+   if(code===prefs.bindings.dropItem)queueItemTap('dropItem')
+ }
  }else if(code==='Escape'||['Enter','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code)){
  if(code!=='Escape'&&['SELECT','INPUT'].includes(e.target.tagName))return;
  if((code==='Enter'||code==='Space')&&e.target.tagName==='BUTTON'&&(!dialog||layer.contains(e.target)))return;
@@ -85,13 +97,23 @@ function padRead(){
  if(!p){pad={};padOn=false;return}
  padOn=true;
  let b=i=>!!p.buttons[i]?.pressed;
- pad={left:p.axes[0]<-.46||b(14),right:p.axes[0]>.46||b(15),up:p.axes[1]<-.55||b(12),down:p.axes[1]>.55||b(13),jump:b(0),light:b(2),heavy:b(3),special:b(1),guard:b(4),grab:b(5),ult:b(7),start:b(9)};
+ pad={left:p.axes[0]<-.46||b(14),right:p.axes[0]>.46||b(15),up:p.axes[1]<-.55||b(12),down:p.axes[1]>.55||b(13),jump:b(0),light:b(2),heavy:b(3),special:b(1),guard:b(4),grab:b(5),ult:b(7),item:b(6),dropItem:b(11),start:b(9)};
  let hit=k=>pad[k]&&!oldPad[k];
+ if(screen==='play'&&!dialog)for(const key of ['item','dropItem'])if(hit(key))queueItemTap(key);
  if(hit('start'))nav('Escape',true);
  else if(dialog||screen!=='play'){
  for(let [a,k] of Object.entries({up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',jump:'Enter',special:'Escape'}))if(hit(a)){wake();nav(k,true)}
  }
  oldPad=pad;
+}
+function canTakeItemInput(g){
+ return !g.stop&&!g.cin&&!g.intro&&!g.impact&&!(g.slow>0&&(g.slow-1)%3)
+}
+function applyItemInput(c,queue,player){
+ if(queue&&(player.out||player.spawn||player.pendingKO))queue.length=0;
+ const key=canTakeItemInput(game)?queue?.shift():null;
+ c.itemTap=key==='item';c.dropTap=key==='dropItem';
+ return c
 }
 function sample(){
  // Buffer quick taps during hitstop and the last frames of recovery.
@@ -107,7 +129,7 @@ function sample(){
     }else if(--q.t<=0)delete pending[k]
   }
  }
- queued={};return c
+ queued={};return applyItemInput(c,itemTaps,f)
 }
 function frame(now){
  let dt=Math.min(85,now-prevTime);prevTime=now;padRead();

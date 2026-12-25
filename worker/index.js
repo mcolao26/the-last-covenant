@@ -7,7 +7,7 @@ const reply=(x,status=200)=>Response.json(x,{status,headers:{'Cache-Control':'no
 const fail=(s,status=400)=>reply({error:s},status);
 const bounded=(x,a,b,def)=>Number.isFinite(+x)?Math.max(a,Math.min(b,Math.round(+x))):def;
 const nameClean=x=>String(x||'Champion').replace(/[\x00-\x1f\x7f<>]/g,'').trim().slice(0,18)||'Champion';
-const settings=x=>({stage:bounded(x?.stage,0,9,0),lives:bounded(x?.lives,1,5,3),time:bounded(x?.time,1,10,5),cpus:bounded(x?.cpus,0,3,0),difficulty:bounded(x?.difficulty,1,10,5),hazards:x?.hazards===0?0:1,items:x?.items===1?1:0,rate:[0,.5,1,1.5,2].includes(x?.rate)?x.rate:1});
+const settings=x=>({stage:bounded(x?.stage,0,9,0),lives:bounded(x?.lives,1,5,3),time:bounded(x?.time,1,10,5),cpus:bounded(x?.cpus,0,3,0),difficulty:bounded(x?.difficulty,1,10,5),hazards:x?.hazards===0?0:1,items:x?.items===0?0:1,rate:[0,.5,1,1.5,2].includes(x?.rate)?x.rate:1});
 const player=(b,host=false)=>({id:tokenGen().slice(0,12),token:tokenGen(),name:nameClean(b.name),fighter:bounded(b.fighter,0,15,0),skin:bounded(b.skin,0,3,0),ready:false,host});
 const publicRoom=(r,seen,now)=>({code:r.code,phase:r.phase,match:r.match,settings:r.settings,players:r.players.map(({token,...p})=>({...p,connected:now-(seen[p.id]||0)<15000})),lineup:r.lineup});
 const access=(r,t)=>r.players.find(p=>p.token===t);
@@ -56,7 +56,7 @@ async function api(req,db){
      let data=prev?.mid===mid?prev.data:'{}';
      if(r.phase==='match'&&b.mid===mid){
        if(p.host&&b.snapshot&&typeof b.snapshot==='object')data=JSON.stringify({snapshot:b.snapshot,sounds:Array.isArray(b.sounds)?b.sounds.slice(-32):[],track:String(b.track||'').slice(0,20)});
-       else if(!p.host&&b.input&&typeof b.input==='object')data=JSON.stringify({input:{mask:bounded(b.input.mask,0,2047,0),press:bounded(b.input.press,0,2047,0),pulse:bounded(b.input.pulse,0,2147483647,0)}});
+       else if(!p.host&&b.input&&typeof b.input==='object')data=JSON.stringify({input:{mask:bounded(b.input.mask,0,2047,0),press:bounded(b.input.press,0,2047,0),pulse:bounded(b.input.pulse,0,2147483647,0),...(b.input.items==null?{}:{items:bounded(b.input.items,0,Number.MAX_SAFE_INTEGER,0)})}});
      }
      await pulse(db,code,p.id,mid,seq,data,now);
      const live=peers.map(q=>q.player===p.id?{...q,seen:now}:q);

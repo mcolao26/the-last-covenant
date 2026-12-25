@@ -7,6 +7,7 @@ async function req(action,extra={},status=200){
  const d=await r.json();assert.equal(r.status,status, JSON.stringify(d));return d;
 }
 const h=await req('create',{name:'Host',fighter:4});
+assert.equal(h.room.settings.items,1);
 assert.match(h.room.code,/^[A-Z2-9]{6}$/);const code=h.room.code,host={code,token:h.token};
 assert(!JSON.stringify(h.room).includes(h.token));
 const a=await req('join',{code,name:'Guest A',fighter:6}),guest={code,token:a.token};
@@ -17,14 +18,17 @@ await req('poll',{code,token:'wrong'},403);
 await req('start',guest,403);
 await req('start',host,409);
 await req('settings',{...guest,settings:{stage:3}},403);
-await req('settings',{...host,settings:{stage:3,cpus:2,lives:2}});
+await req('settings',{...host,settings:{stage:3,cpus:2,lives:2,items:0}});
 await req('pick',{...guest,fighter:7,skin:2});
 for(const token of [h.token,a.token,b.token,c.token])await req('ready',{code,token,ready:true});
 let started=await req('start',host);assert.equal(started.room.phase,'match');assert.equal(started.room.settings.stage,3);assert.equal(started.room.lineup.length,4);assert.equal(started.room.lineup[1].fighter,7);
+assert.equal(started.room.settings.items,0);
 const mid=started.room.match;
-await req('poll',{...guest,mid,seq:1,input:{mask:5,press:16,pulse:1}});
+await req('poll',{...guest,mid,seq:1,input:{mask:5,press:16,pulse:1,items:17*256+2}});
 const frame=await req('poll',{...host,mid,seq:1,snapshot:{t:160,p:[{x:500},{x:800}]},sounds:[[1,'jump']],track:'galilee'});
 assert.equal(frame.inputs[0].input.press,16);
+assert.equal(frame.inputs[0].input.mask,5);
+assert.equal(frame.inputs[0].input.items,17*256+2);
 const snapshot=await req('poll',{...guest,mid,seq:2,last:-1,input:{mask:0,press:16,pulse:1},snapshot:{t:999}});
 assert.equal(snapshot.snapshot.t,160);assert.equal(snapshot.track,'galilee');
 const next=await req('poll',{...guest,mid,seq:3,last:1,input:{mask:0,press:0,pulse:1}});assert(!next.snapshot);

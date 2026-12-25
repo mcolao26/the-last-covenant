@@ -12,7 +12,7 @@ function runMenus(root){
   return elements.get(q)
  }
  const document={querySelector:el,querySelectorAll(){return []},body:el('body'),addEventListener(k,fn){events.push([k,fn])}};
- const ctx=vm.createContext({console,assert,document,window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},structuredClone,URLSearchParams,location:{search:''},navigator:{},setTimeout(){return 1},clearTimeout(){},requestAnimationFrame(){},Image:class{tagName='IMG'},Audio:class{paused=true;ended=false;play(){return Promise.resolve()}pause(){this.paused=true}}});
+ const ctx=vm.createContext({console,assert,document,performance,Path2D:class{},window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},structuredClone,URLSearchParams,location:{search:''},navigator:{},setTimeout(){return 1},clearTimeout(){},requestAnimationFrame(){},Image:class{tagName='IMG'},Audio:class{paused=true;ended=false;play(){return Promise.resolve()}pause(){this.paused=true}}});
  for(const m of html.matchAll(/<script defer src="([^"]+)"><\/script>/g))vm.runInContext(fs.readFileSync(path.join(dir,m[1]),'utf8'),ctx,{filename:m[1]});
  return vm.runInContext(`
  {
@@ -26,11 +26,20 @@ function runMenus(root){
    draw(frame);
   }
   const g=makeMatch(0,3,[0,1],[0,0],baseRules);
-  const f=g.p[1];f.x=1435;f.y=355;f.dmg=150;f.heldItem=10;f.rope=true;
+  const f=g.p[1];f.x=1435;f.y=355;f.dmg=150;f.heldItem=10;f.uses=1;f.faithUntil=600;f.seedUntil=300;f.slowUntil=123;f.fireUntil=120;
   harm(g,g.p[0],f,70,1,.76,1,'ult');
   const frame=roundtrip(g);
-  assert.equal(frame.p[1].heldItem,10);assert(frame.p[1].rope);
+  assert.equal(frame.p[1].heldItem,10);assert.equal(frame.p[1].uses,1);
+  for(const field of ['faithUntil','seedUntil','slowUntil','fireUntil'])assert.equal(frame.p[1][field],f[field]);
   assert.equal(frame.impact.victim,f.id);draw(frame);
+  g.loot=itemDefs.map((_,k)=>looseItem(k,100+90*k,300));
+  for(let k=0;k<itemDefs.length;k++){
+   const user=g.p[0];clearItems(user);user.cool=0;user.heldItem=k;user.uses=itemDefs[k].uses??1;
+   draw(roundtrip(g));itemAction(g,user,false,1,0);
+   const guest=roundtrip(g);draw(guest);
+   assert.equal(guest.p[0].uses,user.uses);assert.equal(guest.p[0].attack?.item,user.attack?.item);
+   assert.deepEqual(guest.loot,g.loot)
+  }
   Net.room=null;
   console.log('Arena phases, weather, item state and KO impact rendered from guest snapshots.');
  }
@@ -212,6 +221,49 @@ function runMenus(root){
   g.events[2].fn();guest=roundtrip(g);assert(guest.fx.some(e=>e.kind==='joseph-collapse'));draw(guest);
   Net.room=null;Net.self=null;
   console.log('Joseph cast, construction durability, level, normal attacks and cinematic guest render snapshots passed.');
+ }
+ {
+  const old={...buttons,grab:'KeyU',light:'KeyO'};
+  delete old.item;delete old.dropItem;
+  const keys=withItemBindings(old);
+  assert.equal(keys.item,'KeyU');assert.equal(keys.light,'KeyO');
+  assert.equal(new Set(Object.values(keys)).size,Object.keys(buttons).length);
+  game=makeMatch(0,1,[1,2],[0,0],baseRules);game.intro=0;
+  const [f,b]=game.p;
+  game.loot=[looseItem(1,f.x,f.y-46),looseItem(1,b.x,b.y-46)];
+  kstate.KeyU=true;queueItemTap('item');
+  for(let i=0;i<8;i++)step(game,[sample(),{}]);
+  assert.equal(f.uses,5);queueItemTap('item');step(game,[sample(),{}]);assert.equal(f.uses,4);
+  kstate={};
+  const controller={connected:true,buttons:[],axes:[0,0]};
+  navigator.getGamepads=()=>[controller];screen='play';
+  controller.buttons[6]={pressed:true};
+  for(let i=0;i<3;i++){padRead();step(game,[sample(),{}])}
+  assert.equal(f.uses,3);
+  controller.buttons[11]={pressed:true};padRead();step(game,[sample(),{}]);
+  assert.equal(f.heldItem,null);assert.equal(game.loot.pop().uses,3);
+  delete navigator.getGamepads;padRead();screen='home';
+  Net.itemSeq=Net.itemHistory=0;
+  const players=[{id:'host',level:0},{id:'guest',level:0}];
+  Net.room={lineup:players,players};Net.self='host';Net.remote={};
+  // Three distinct presses in one poll, a duplicate packet and an unrelated button.
+  for(let i=0;i<3;i++){queueItemTap('item');guestSample()}
+  const receive=()=>processInputs([{id:'guest',seen:0,input:{mask:Net.mask,pulse:Net.pulse,press:Net.press,items:Net.itemSeq*256+Net.itemHistory}}]);
+  receive();receive();queued.KeyJ=true;guestSample();receive();
+  for(let i=0;i<4;i++)step(game,hostControls());
+  assert.equal(b.heldItem,1);assert.equal(b.uses,3);
+  queueItemTap('dropItem');guestSample();receive();b.cool=0;
+  step(game,hostControls());assert.equal(b.heldItem,null);assert.equal(game.loot[0].uses,3);
+  const remote={itemSeq:15};
+  receiveItems(remote,31*256+2);
+  assert.deepEqual(remote.items,['item','item','item','item','item','item','dropItem','item']);
+  receiveItems(remote,31*256+2);receiveItems(remote,30*256);
+  assert.equal(remote.items.length,8);
+  game.stop=1;b.spawn=3;
+  assert.equal(applyItemInput({},remote.items,b).itemTap,false);
+  assert.equal(remote.items.length,0);
+  Net.room=null;Net.remote={};game=null;
+  console.log('Binding migration, held input, rapid guest item taps, retransmission and drop passed.');
  }
  draw=()=>{};
  const samples=[];

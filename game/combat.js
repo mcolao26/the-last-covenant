@@ -29,11 +29,11 @@ function place(g,f,x,first=false){
  else if(!g.plats.some(p=>onSpan(p,x)))x=clamp(x,edge+24,endX-24);
  Object.assign(f,{x,y:first?floorY:208,vx:0,vy:0,face:x<720?1:-1,stun:0,ifr:first?0:112,blink:0,cool:0,shield:100,guard:0,drop:0,wall:0,ledge:0,recover:false,jumps:0,walk:false,attack:null,grabbed:null,hold:0,boost:0,parry:0,reflect:0,dodge:0,ultTime:0,burn:0,barrier:0,last:null,lastHit:0,ground:first?0:-1,airDodge:false,flying:0,prev:{},counter:0,charge:0,specialName:'',badge:0,water:0})
  if(first){f.ground=Math.max(0,surface);f.y=surfaceY(g.plats[f.ground],x)}
- f.ledgeKey=null;f.rope=false;f.heldItem=null;f.finishHit=null;
+ f.ledgeKey=null;clearItems(f);f.finishHit=null;
 }
-function makeMatch(mode,stage,ids,levels,rules,boss=-1,wave=1){
+function makeMatch(mode,stage,ids,levels,rules,boss=-1,wave=1,itemSeed=rules.items?Math.floor(Math.random()*4294967296):0){
  const train=mode===4;
- const g={mode,stage,boss,wave,train,rules:{...rules},cpuMode:0,boxes:false,freeMeter:train,p:[],t:0,intro:train?54:159,stop:0,shake:0,flash:0,shots:[],fx:[],events:[],extra:[],loot:[],warn:null,plats:[],cin:null,slow:0,over:0,finish:null,sudden:false,clock:rules.time*3600||Infinity,callout:'',callT:0,finalMusic:false};
+ const g={itemSeed,mode,stage,boss,wave,train,rules:{...rules},cpuMode:0,boxes:false,freeMeter:train,p:[],t:0,intro:train?54:159,stop:0,shake:0,flash:0,shots:[],fx:[],events:[],extra:[],loot:[],warn:null,plats:[],cin:null,slow:0,over:0,finish:null,sudden:false,clock:rules.time*3600||Infinity,callout:'',callT:0,finalMusic:false};
  const spots=[[420,1020],[330,1110,720],[330,1110,590,850]];
  terrain(g);
  ids.forEach((id,i)=>{let f=fighter(id,i,levels[i],rules.team===1?i%2:rules.team===2?Number(i!==0):i,g,i?boss:-1);place(g,f,arenas[stage].spawns?.[i]??spots[ids.length-2][i],true);if(train)f.meter=100;g.p.push(f)});
@@ -91,10 +91,10 @@ function terrain(g){
  }
  g.extra=g.extra.filter(p=>p.expiresAt!=null?(p.ttl=p.expiresAt-g.t)>0:--p.ttl>0);g.plats.push(...g.extra);
  const crossing=arena.collision;
- if(crossing){
+ if(crossing||g.loot.length){
   g.previousTerrain=t===g.terrainTick+1?new Map(prior.filter(p=>p.key!=null).map(p=>[p.key,p])):null;
   g.terrainTick=t;
-  if(redSea&&shifted)for(const item of [...g.loot,...(g.slicks??[])]){
+  if(redSea&&shifted)for(const item of g.loot){
    if(item.key==null||g.plats.some(p=>p.key===item.key))continue;
    const next=g.plats.find(p=>p.key===redSeaSuccessor(item.key,item.x));
    if(next){item.key=next.key;item.offset=item.x-next.x}
@@ -219,8 +219,10 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,optio
  const hitPower=power+(reward?.bonusDamage??0);
  if(reward){f.favor=0;force=reward.rewardForce??force}
  let damage=hitPower*g.rules.damage*(f?(.81+f.r.stats[0]*.032)*(f.boost>0?1.26:1):1)*(reward?.rewardMultiplier??1);
+ damage*=itemDamageScale(g,f,b);
+ if(kind==='sword'){b.fireStart=g.t;b.fireUntil=g.t+itemDefs[7].burn}
  const wasStunned=b.stun>0;
- if(hostile&&kind==='spell'&&f.r.traits.burn){
+ if(hostile&&kind==='spell'&&(projectile?.item==null||projectile.item===1)&&f.r.traits.burn){
   const burn=f.r.traits.burn;
   b.burn=burn.frames;b.burnStart=g.t;b.burnDamage=burn.damage;
  }
@@ -283,7 +285,7 @@ function melee(g,f){
  if(m.age>start+span){f.attack=null;return}
  if(m.age<start)return;
  const x1=f.x+d*reach*(y===-1?.15:.52),y1=f.y-f.size*.49+(y===-1?-67:y===1?air?63:30:0);
- if(m.age===start)fx(g,x1,y1,'slash',f.r.col,reach,11,d,y);
+ if(m.age===start)fx(g,x1,y1,'slash',itemDefs[m.item]?.color??f.r.col,reach,11,d,y);
  for(const b of enemies(g,f)){
  if(m.hit.has(b)||Math.abs(b.x-x1)>reach*.58+b.size*.21||Math.abs(b.y-b.size*.5-y1)>(y?55:37)+b.size*.38)continue;
  m.hit.add(b);
@@ -291,7 +293,7 @@ function melee(g,f){
  if(type==='grab'&&!b.ifr&&!b.dodge&&!b.ultTime&&b.boss<0){b.x=f.x+45*d;b.y=f.y-15;fx(g,b.x,b.y-40,'ring','#ffde95',55)}
  const throwForce=type==='grab'&&f.r.traits.throwForce;
  const multiplier=throwForce?Math.min(throwForce.max??Infinity,throwForce.base+f.dmg/throwForce.damageDivisor):1;
- harm(g,f,b,power,d,up,force*multiplier,type,null,{onHit:f.r.traits.normalHit})
+ harm(g,f,b,power,d,up,force*multiplier,type,null,{onHit:m.item==null?f.r.traits.normalHit:null})
  }
 }
 function platform(g,f,tile,w=154){
@@ -401,13 +403,8 @@ function shots(g){
   o.age++;if(o.expiresAt!=null)o.life=o.expiresAt-g.t;else o.life--;
   if(o.expiresAt!=null&&o.life<=0)continue;
   o.vy+=o.gravity||0;o.x+=o.vx;o.y+=o.vy;
-  if(o.kind==='water-jar'){
-   const wet=g.plats.find(p=>onSpan(p,o.x)&&o.vy>=0&&oldY<=surfaceY(p,oldX)&&o.y>=surfaceY(p,o.x));
-   if(wet){
-    (g.slicks??=[]).push({x:o.x,y:surfaceY(wet,o.x),key:wet.key,offset:o.x-wet.x,width:78,until:g.t+330});
-    fx(g,o.x,surfaceY(wet,o.x),'water','#7cf4ff',82,24);o.life=0;
-   }
-   continue
+  if(o.kind==='water-jar'&&g.plats.some(p=>onSpan(p,o.x)&&o.vy>=0&&oldY<=surfaceY(p,oldX)&&o.y>=surfaceY(p,o.x))){
+   fx(g,o.x,o.y,'water',o.col,82,24);o.life=0;continue
   }
   if(o.trap&&o.age>37)o.vx=0;
   if(o.bounce&&o.y>floorY-18){o.vy=-Math.max(5,Math.abs(o.vy));o.y=floorY-21}
@@ -460,6 +457,11 @@ function cpu(g,f){
  const nearest=surfaces.reduce((best,p)=>Math.abs(clamp(f.x,p.x,p.x+p.w)-f.x)<Math.abs(clamp(f.x,best.x,best.x+best.w)-f.x)?p:best);
  const edge=nearest.x,endX=edge+nearest.w,floorY=surfaceY(nearest,f.x);
  const n=f.lv,off=f.x<edge||f.x>endX;
+ if(g.rules.items&&f.boss<0&&!f.prev.item&&!f.cool&&!f.stun&&!f.hold&&!f.rope&&(!g.train||g.cpuMode===3)){
+  const k=f.heldItem;
+  if(k===9&&off&&f.vy>0||!off&&(k==null?nearestItem(g,f):k!==9&&(k!==12||f.meter<100)&&
+    (![2,7].includes(k)||enemies(g,f).some(b=>near(f,b)<136))))return {item:true}
+ }
  if(off||f.ledge){
   let c={x:f.x<(edge+endX)/2?1:-1,y:0};
   if(f.ledge)c.jump=true;
@@ -510,6 +512,7 @@ function bossAI(g,f){
 }
 function act(g,f,c){
  let x=c.x||0,y=c.y||0;
+ if(f.rope&&!f.stun){f.prev=c;return}
  const ground=f.ground>=0;
  const dropThrough=ground&&!solid(g.plats[f.ground]??{},f.ground);
  const tap=k=>c[k]&&!f.prev[k];
@@ -528,27 +531,22 @@ function act(g,f,c){
    if(!c.heavy||f.hold>=56){attack(g,f,'heavy',x,f.aim,f.hold);f.hold=0}
    else f.hold++;
  }else if(f.cool<=0){
- if(c.ult&&f.meter>=100&&!g.cin){ultimate(g,f);return}
- if(c.guard&&ground){if(!f.guard&&tap('guard'))f.parry=6;f.guard++;f.shield-=.28;if(f.shield<=0){f.stun=64;f.guard=0;f.shield=25}}
+ const drop=c.dropTap??tap('dropItem'),use=c.itemTap??tap('item');
+ if(g.rules.items&&(drop||use))itemAction(g,f,drop,x,y);
+ else if(c.ult&&f.meter>=100&&!g.cin){ultimate(g,f);return}
+ else if(c.guard&&ground){if(!f.guard&&tap('guard'))f.parry=6;f.guard++;f.shield-=.28;if(f.shield<=0){f.stun=64;f.guard=0;f.shield=25}}
  else if(c.special)special(g,f,x,y);
  else if(c.grab)attack(g,f,'grab',x,y);
- else if(c.light){
-  if(f.heldItem===8){
-   shoot(g,f,6,f.x+26*(x||f.face),f.y-53,18*(x||f.face),y*8,13,22,65,{gravity:.14});
-   f.heldItem=null;f.cool=24;sound('swing');
-  }else if(f.heldItem===10){
-   shoot(g,f,'water-jar',f.x+24*(x||f.face),f.y-52,9*(x||f.face),-4+y*4,0,15,90,{gravity:.5});
-   f.heldItem=null;f.cool=24;sound('swing');
-  }else attack(g,f,'light',x,y)
- }
+ else if(c.light)attack(g,f,'light',x,y);
  else if(c.heavy){f.hold=1;f.aim=y;if(x)f.face=x}
  }
+ if(f.rope){f.prev=c;return}
  if(tap('jump')&&!f.guard&&!f.hold&&!f.ultTime&&f.cool<23){
    if(y>0&&dropThrough){f.drop=14;f.ground=-1;f.vy=3}
    else if(ground||f.coyote||f.jumps<(f.r.traits.maxJumps??2)){
    if(ground||f.coyote)f.jumps=0;
    f.jumps++;f.ground=-1;f.coyote=0;
-   f.vy=-(f.jumps===1?17.8:16.3)*Math.sqrt(g.rules.gravity);fx(g,f.x,f.y,'dust','#ffecca',54,13);sound('jump')}
+   f.vy=-(f.jumps===1?17.8:16.3)*Math.sqrt(g.rules.gravity*(f.slowUntil>g.t?itemDefs[4].jumpHeight:1));fx(g,f.x,f.y,'dust','#ffecca',54,13);sound('jump')}
  }
  if(y>0&&dropThrough&&!c.special&&!c.light&&!c.heavy&&!f.hold&&!f.attack){f.drop=12;f.ground=-1;f.vy=3}
  if(x&&!f.hold&&!f.attack&&!f.pose)f.face=x
@@ -561,10 +559,9 @@ function act(g,f,c){
   m.age++;
   if(--f.dash===0)f.dashMove=null;
  }else if(f.dash>0){f.dash--;const h=f.r.dashHit??{interval:4,offsetX:34,offsetY:-54,radius:63,damage:9,force:.94};if(f.dash%h.interval===0)blast(g,f,f.x+h.offsetX*f.face,f.y+h.offsetY,h.radius,h.damage,h.force)}
- let max=4.6+f.r.stats[1]*.54;
+ let max=(4.6+f.r.stats[1]*.54)*(f.slowUntil>g.t?itemDefs[4].speed:1);
  if(!f.dodge&&!f.dash&&!committed&&!f.stun&&!f.ledge){
- const slick=g.slicks?.some(p=>Math.abs(f.x-p.x)<p.width&&Math.abs(f.y-p.y)<23);
- const accel=ground?(slick?.085:.27):(f.r.traits.airAcceleration??.105);
+ const accel=ground?.27:(f.r.traits.airAcceleration??.105);
  if(!f.ultTime||f.r.traits.moveDuringUltimate)f.vx+=((f.guard||f.hold?0:x)*max-f.vx)*accel;
  else f.vx*=.91;
  if(y>0&&f.vy>0)f.vy+=.94
@@ -633,6 +630,7 @@ function sweepArenaLanding(g,f,rules,oldX,oldY,departed){
 }
 
 function physics(g,f){
+ if(f.rope&&pullRope(g,f))return;
  const {floorY,edge,endX}=stageBounds(g);
  if(f.ledge)return;
  const old=f.y,oldX=f.x;
@@ -724,13 +722,6 @@ function physics(g,f){
    f.y=ledgeY+59;f.x=ledgeX-direction*19;f.recover=false;f.airDodge=false;f.r.traits.onArenaRecovery?.(f);
    return
   }
-  if(f.rope&&f.vy>0&&f.recover){
-   const anchor=recoverySurfaces(g).map(p=>({x:clamp(f.x,p.x+24,p.x+p.w-24),p}))
-    .filter(({x,p})=>Math.abs(x-f.x)<220&&f.y-surfaceY(p,x)>40&&f.y-surfaceY(p,x)<235)
-    .sort((a,b)=>Math.hypot(a.x-f.x,surfaceY(a.p,a.x)-f.y)-Math.hypot(b.x-f.x,surfaceY(b.p,b.x)-f.y))[0];
-   if(anchor){f.rope=false;f.vx=clamp((anchor.x-f.x)*.1,-17,17);f.vy=-19;f.jumps=Math.min(f.jumps,1);
-    fx(g,f.x,f.y-32,'rope', '#f1cd99',60,22,1,{x:anchor.x,y:surfaceY(anchor.p,anchor.x)});}
-  }
  }
  const water=f.r.traits.waterStep;
  if(water&&!f.walk&&f.y>floorY+water.depth&&f.vy>0&&!f.stun&&
@@ -742,12 +733,6 @@ function physics(g,f){
 function world(g){
  const arena=arenas[g.stage],t=g.t;
  if(g.weather?.cue&&t%g.weather.cycle===0)msg(g,g.weather.cue,g.weather.lead);
- g.slicks=g.slicks?.filter(s=>{
-  const p=g.plats.find(p=>p.key===s.key);
-  if(t>=s.until||s.key!=null&&!p)return false;
-  if(p&&s.key!=null){s.x=p.x+s.offset;s.y=surfaceY(p,s.x)}
-  return true
- });
  if(g.rules.hazards){
   const shift=arena.shift;
   if(shift){
@@ -776,39 +761,7 @@ function world(g){
    sound(warning.sound)
   }
  }
- if(g.rules.items&&t>=(g.nextItem??390)){
-  const spots=arena.itemSpots??[390,720,1050],surfaces=recoverySurfaces(g);
-  const valid=spots.filter(x=>surfaces.some(p=>onSpan(p,x)));
-  const x=valid.length?pick(valid):g.plats[0].x+g.plats[0].w/2;
-  const p=surfaces.filter(p=>onSpan(p,x)).sort((a,b)=>surfaceY(a,x)-surfaceY(b,x))[0];
-  g.loot.push({x,y:surfaceY(p,x)-39,key:p.key,offset:x-p.x,k:Math.floor(rand(0,items.length)),t:620});
-  g.nextItem=t+Math.floor(rand(480,721));
- }
- let drops=[];g.loot=g.loot.filter(o=>{
- if(o.key!=null){
-  const p=g.plats.find(p=>p.key===o.key);
-  if(!p)return false;
-  o.x=p.x+o.offset;o.y=surfaceY(p,o.x)-39;
- }
- for(const b of g.p)if(alive(b)&&Math.hypot(o.x-b.x,o.y-b.y+43)<57){
- sound('magic');msg(g,items[o.k]+(o.k===8||o.k===10?' · Light to throw':''),90);
- switch(o.k){
- case 0:b.dmg=Math.max(0,b.dmg-30);break;
- case 1:for(let i=0;i<5;i++)after(g,1+i*12,()=>shoot(g,b,6,b.x,b.y-48,b.face*16,0,9,25,72));break;
- case 2:shoot(g,b,4,b.x,b.y-60,16*b.face,0,23,37,75,{spin:true});break;
- case 3:b.barrier=1;break;
- case 4:blast(g,b,b.x,b.y-40,333,17);break;
- case 5:platform(g,b,4,261);break;
- case 6:for(let i of [-1,0,1])drops.push({x:o.x+92*i,y:o.y,k:0,t:330});break;
- case 7:b.boost=540;break;
- case 8:case 10:b.heldItem=o.k;break;
- case 9:b.rope=true;break;
- }
- return false
- }
- return --o.t>0
- });
- g.loot.push(...drops)
+ updateItems(g)
 }
 function knockout(g,f){
  if(f.dashMove){f.dashMove=null;f.dash=0}
@@ -823,7 +776,8 @@ function knockout(g,f){
  fx(g,clamp(f.x,58,1382),clamp(f.y,110,686),'ko',colors[f.i],480,46);
  if(!g.train&&(g.rules.type!==1||g.sudden))f.lives--;
  f.out=f.lives<=0;f.spawn=f.out?0:76;
- f.meter*=.75;f.ready=false;f.dmg=g.sudden?300:g.rules.start;f.ultHit=null;f.finishHit=null;f.heldItem=null;f.rope=false
+ f.meter*=.75;f.ready=false;f.dmg=g.sudden?300:g.rules.start;f.ultHit=null;f.finishHit=null;clearItems(f);
+ for(const b of g.p)if(b.seedTarget===f.i)b.seedNext=0
 }
 function resolveKnockouts(g){
  const eliminated=g.p.filter(f=>alive(f)&&(outsideBlast(f.x,f.y)||healthKO(g,f)));
@@ -837,7 +791,12 @@ function resolveKnockouts(g){
   else knockout(g,f);
  }
 }
-function end(g,winner){g.finish={winner,won:winner===0,draw:winner===-1};g.over=91;g.stop=0;g.cin=null;g.slow=0;sound('confirm')}
+function resetMatchItems(g){
+ g.loot=[];
+ for(const f of g.p)clearItems(f);
+ g.shots=g.shots.filter(o=>o.item==null)
+}
+function end(g,winner){resetMatchItems(g);g.finish={winner,won:winner===0,draw:winner===-1};g.over=91;g.stop=0;g.cin=null;g.slow=0;sound('confirm')}
 function check(g){
  if(g.train)return;
  let teams=[...new Set(g.p.filter(f=>!f.out).map(f=>f.team))];
@@ -846,7 +805,7 @@ function check(g){
  const score=t=>g.p.filter(f=>f.team===t).reduce((v,f)=>v+(g.rules.type===1?f.score:(Number.isFinite(f.lives)?f.lives:-f.falls)*10000-f.dmg),0);
  const top=Math.max(...teams.map(score)),ties=teams.filter(i=>score(i)===top);
  if(ties.length===1||!g.rules.sudden||g.sudden){end(g,ties.length===1?ties[0]:-1);return}
- g.sudden=true;g.clock=3600;g.shots=[];g.events=[];msg(g,'Sudden death',112);sound('voice-sudden');
+ resetMatchItems(g);g.sudden=true;g.clock=3600;g.shots=[];g.events=[];msg(g,'Sudden death',112);sound('voice-sudden');
  for(let f of g.p)if(ties.includes(f.team)&&!f.out){place(g,f,320+f.i*250,true);f.spawn=0;f.dmg=300;f.lives=1}else f.out=true
  }
  if(!g.finalMusic&&(g.clock<=1800||g.p.every(f=>f.lives<=1)&&g.t>560)){g.finalMusic=true;music('final')}
@@ -879,7 +838,13 @@ function step(g,input){
  if(f.barrierTime>0&&--f.barrierTime===0){
   if(f.barrier){f.barrier=0;fx(g,f.x,f.y-f.size*.5,(f.r.traits.earnedBarrier?.visual??"mary")+"-shield-fade",f.r.col,f.size*.68,18)}
  }
- if(f.burn>0&&f.burnStart<g.t){f.burn--;f.dmg+=f.burnDamage}
+ if(f.itemPose&&g.t-f.itemPose.at>=itemDefs[f.itemPose.k].pose)f.itemPose=null;
+ const mitigation=f.faithUntil>g.t?itemDefs[3].damageScale:1;
+ if(f.burn>0&&f.burnStart<g.t){f.burn--;f.dmg+=f.burnDamage*mitigation;f.seedNext=0}
+ if(f.fireUntil>=g.t&&f.fireStart!==g.t){
+  f.dmg+=itemDefs[7].damagePerSecond/60*mitigation;
+  f.peak=Math.max(f.peak,f.dmg);f.seedNext=0
+ }
  if(!f.guard)f.shield=Math.min(100,f.shield+.36);
  charge(g,f,g.train&&g.freeMeter&&!f.i&&!f.cool?100:.01);
  let c=Array.isArray(input)?(input[f.i]??(f.boss>=0?bossAI(g,f):cpu(g,f))):f.i===0?input:f.boss>=0?bossAI(g,f):cpu(g,f);

@@ -2,7 +2,26 @@
 // The host runs the original 60 Hz engine; every browser sends its own controls.
 // Same-origin D1 relay handles snapshots and inputs, including across networks.
 const Net={room:null,self:null,token:null,host:false,seq:0,last:-1,mid:null,timer:0,busy:false,epoch:0,remote:{},press:0,pulse:0,mask:0,oldMask:0,sounds:[],soundSeq:0,lastSound:0,visual:null,received:0,signature:'',result:false,error:'',lag:0,failedAt:0};
-const nk=Object.keys(buttons);
+// The optional item input carries a sequence and eight recent taps.
+const nk=Object.keys(buttons).slice(0,11);
+const itemHistorySize=8;
+function collectItemInput(){
+ if(!dialog&&!document.hidden)for(const key of itemTaps){
+  Net.itemSeq++;
+  Net.itemHistory=((Net.itemHistory<<1)|Number(key==='dropItem'))&255
+ }
+ itemTaps.length=0
+}
+function receiveItems(remote,input){
+ const seq=Math.floor(input/256);
+ const previous=remote.itemSeq??0;
+ if(seq<=previous)return;
+ const count=Math.min(itemHistorySize,seq-previous);
+ remote.itemSeq=seq;
+ const taps=remote.items??=[];
+ for(let i=count-1;i>=0;i--)taps.push(input&(1<<i)?'dropItem':'item');
+ if(taps.length>itemHistorySize)taps.splice(0,taps.length-itemHistorySize)
+}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const myPlayer=()=>Net.room?.players.find(p=>p.id===Net.self);
 function netCode(){return String(new URLSearchParams(location.search).get('room')||'').toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,6)}
@@ -22,7 +41,7 @@ function syncLobby(){
 }
 function matchRules(r){return {...baseRules,time:r.settings.time,lives:r.settings.lives,hazards:r.settings.hazards,items:r.settings.items,rate:r.settings.rate,team:0}}
 function onlineBegin(r){
- Net.mid=r.match;Net.result=false;Net.signature='';Net.last=-1;Net.lastSound=0;Net.soundSeq=0;Net.sounds=[];Net.remote={};Net.visual=null;Net.received=0;Net.press=0;Net.pulse=0;Net.oldMask=0;Net.mask=0;Net.impactTick=-1;Net.impactUntil=0;Net.impact=null;
+ Net.itemSeq=0;Net.itemHistory=0;Net.mid=r.match;Net.result=false;Net.signature='';Net.last=-1;Net.lastSound=0;Net.soundSeq=0;Net.sounds=[];Net.remote={};Net.visual=null;Net.received=0;Net.press=0;Net.pulse=0;Net.oldMask=0;Net.mask=0;Net.impactTick=-1;Net.impactUntil=0;Net.impact=null;
  clearInput();mode=0;fromPause=false;
  let g=game=makeMatch(0,r.settings.stage,r.lineup.map(p=>p.fighter),r.lineup.map(p=>p.level),matchRules(r));
  g.localIndex=r.lineup.findIndex(p=>p.id===Net.self);
@@ -32,12 +51,12 @@ function onlineBegin(r){
  draw(g)
 }
 function onlineSound(k){if(Net.room&&Net.host&&screen==='play'&&!Net.result){Net.sounds.push([++Net.soundSeq,k]);if(Net.sounds.length>32)Net.sounds.shift()}}
-const renderF=['id','i','lv','team','boss','size','x','y','face','vx','vy','meter','dmg','lives','score','kos','falls','total','peak','shield','stun','ifr','blink','dodge','guard','parry','reflect','burn','boost','stance','favor','shots','charges','pullUntil','barrier','barrierTime','hitCount','builds','intercessionCooldown','ultTime','out','spawn','ground','walk','recover','jumps','landingMove','cast','step','hold','pose','dash','badge','specialName','hp','skin','comboT','combo','best','pendingKO','heldItem','rope'];
+const renderF=['id','i','lv','team','boss','size','x','y','face','vx','vy','meter','dmg','lives','score','kos','falls','total','peak','shield','stun','ifr','blink','dodge','guard','parry','reflect','burn','boost','stance','favor','shots','charges','pullUntil','barrier','barrierTime','hitCount','builds','intercessionCooldown','ultTime','out','spawn','ground','walk','recover','jumps','landingMove','cast','step','hold','pose','dash','badge','specialName','hp','skin','comboT','combo','best','pendingKO','heldItem','rope','uses','faithUntil','seedUntil','slowUntil','fireUntil','itemPose'];
 function take(o,fields){return Object.fromEntries(fields.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]))}
 function pack(g){
  const recent=g.lastImpact&&g.t-g.lastImpact.at<=30?g.lastImpact:null;
- return {hostHidden:document.hidden,...take(g,['mode','stage','boss','wave','train','rules','t','intro','stop','shake','flash','slow','focus','over','finish','clock','callout','callT','finalMusic','boxes','sudden','weather','slicks']),impact:recent,
-  p:g.p.map(f=>({...take(f,renderF),attack:f.attack?take(f.attack,['age','start','span','type','d','y','reach','air']):null})),plats:g.plats,loot:g.loot,warn:g.warn,shots:g.shots.slice(-100).map(o=>({...take(o,['kind','x','y','vx','vy','size','life','age','col','ult','spin','visual','trapArmFrames','triggerRadius','explosionRadius']),owner:o.f?.i??0})),fx:g.fx.slice(-100),cin:g.cin?{t:g.cin.t,i:g.cin.f.i}:null,acks:Object.fromEntries(Object.entries(Net.remote).map(([k,v])=>[k,v.pulse]))}
+ return {hostHidden:document.hidden,...take(g,['mode','stage','boss','wave','train','rules','t','intro','stop','shake','flash','slow','focus','over','finish','clock','callout','callT','finalMusic','boxes','sudden','weather']),impact:recent,
+  p:g.p.map(f=>({...take(f,renderF),attack:f.attack?take(f.attack,['age','start','span','type','d','y','reach','air','item']):null})),plats:g.plats,loot:g.loot,warn:g.warn,shots:g.shots.slice(-100).map(o=>({...take(o,['kind','x','y','vx','vy','size','life','age','col','ult','spin','visual','trapArmFrames','triggerRadius','explosionRadius']),owner:o.f?.i??0})),fx:g.fx.slice(-100),cin:g.cin?{t:g.cin.t,i:g.cin.f.i}:null,acks:Object.fromEntries(Object.entries(Net.remote).map(([k,v])=>[k,v.pulse]))}
 }
 function unpack(s){
  if(!s||!Array.isArray(s.p)||s.p.length!==Net.room.lineup.length||!Array.isArray(s.plats)||!Array.isArray(s.shots)||!Array.isArray(s.fx))return null;
@@ -51,9 +70,17 @@ function localMask(){
  queued={};Net.oldMask=mask;return {mask,press}
 }
 function controlsFrom(mask){let c={};nk.forEach((k,i)=>c[k]=!!(mask&(1<<i)));c.x=+c.right- +c.left;c.y=+c.down- +c.up;return c}
-function guestSample(){const {mask,press}=localMask();Net.mask=mask;if(press){Net.press|=press;Net.pulse++}}
+function guestSample(){collectItemInput();const {mask,press}=localMask();Net.mask=mask;if(press){Net.press|=press;Net.pulse++}}
 function processInputs(inputs){
- for(const p of inputs||[]){if(!p.input)continue;let old=Net.remote[p.id]??{pulse:0,pending:0};old.mask=p.input.mask;old.last=performance.now()-p.seen; if(p.input.pulse!==old.pulse){old.pulse=p.input.pulse;old.pending|=p.input.press}Net.remote[p.id]=old}
+ for(const p of inputs||[]){
+  if(!p.input)continue;
+  const old=Net.remote[p.id]??={pulse:0,pending:0};
+  if(p.seq<old.seq)continue;
+  old.seq=p.seq;
+  if(p.input.items!=null)receiveItems(old,p.input.items);
+  old.mask=p.input.mask&2047;old.last=performance.now()-p.seen;
+  if(p.input.pulse!==old.pulse){old.pulse=p.input.pulse;old.pending|=p.input.press}
+ }
 }
 function hostControls(){
  let own=dialog||document.hidden?controlsFrom(0):sample();
@@ -62,7 +89,7 @@ function hostControls(){
   let member=Net.room.players.find(q=>q.id===p.id),remote=Net.remote[p.id],age=remote?performance.now()-remote.last:Infinity;
   if(!member||age>12000&&game.t>720)return null; // CPU fills a departed seat
   if(!remote||age>1200)return controlsFrom(0);
-  const mask=remote.mask|remote.pending;if(!game.stop&&!game.cin&&!game.intro)remote.pending=0;return controlsFrom(mask)
+  const mask=remote.mask|remote.pending;if(!game.stop&&!game.cin&&!game.intro)remote.pending=0;return applyItemInput(controlsFrom(mask),remote.items,game.p[i])
  })
 }
 function receiveSnapshot(d){
@@ -124,7 +151,7 @@ async function netPoll(){
  if(!Net.room)return;if(Net.busy){scheduleNet(75);return}
  Net.busy=true;const epoch=Net.epoch,start=performance.now(),match=Net.room.phase==='match';
  const extra={seq:++Net.seq,mid:Net.mid,last:Net.last};
- if(match&&game){if(Net.host){extra.snapshot=pack(game);extra.sounds=Net.sounds;extra.track=track}else extra.input={mask:Net.mask,press:Net.press,pulse:Net.pulse}}
+ if(match&&game){if(Net.host){extra.snapshot=pack(game);extra.sounds=Net.sounds;extra.track=track}else extra.input={mask:Net.mask,press:Net.press,pulse:Net.pulse,items:Net.itemSeq*256+Net.itemHistory}}
  try{const d=await requestRoom('poll',extra);if(epoch!==Net.epoch)return;Net.lag=performance.now()-start;Net.failedAt=0;Net.error='';applyRoom(d)}
  catch(e){if(epoch!==Net.epoch)return;if([403,404,410].includes(e.status)){dropRoom(e.message);return}Net.failedAt||=Date.now();netStatus('Reconnecting…',true);if(Date.now()-Net.failedAt>90000){dropRoom('Room connection lost. Please rejoin.');return}}
  finally{if(epoch===Net.epoch){Net.busy=false;scheduleNet(Net.room?.phase==='match'?Math.max(15,95-(performance.now()-start)):500)}}
