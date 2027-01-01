@@ -100,6 +100,7 @@ function padRead(){
  pad={left:p.axes[0]<-.46||b(14),right:p.axes[0]>.46||b(15),up:p.axes[1]<-.55||b(12),down:p.axes[1]>.55||b(13),jump:b(0),light:b(2),heavy:b(3),special:b(1),guard:b(4),grab:b(5),ult:b(7),item:b(6),dropItem:b(11),start:b(9)};
  let hit=k=>pad[k]&&!oldPad[k];
  if(screen==='play'&&!dialog)for(const key of ['item','dropItem'])if(hit(key))queueItemTap(key);
+ if(screen==='review'){oldPad=pad;return}
  if(hit('start'))nav('Escape',true);
  else if(dialog||screen!=='play'){
  for(let [a,k] of Object.entries({up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',jump:'Enter',special:'Escape'}))if(hit(a)){wake();nav(k,true)}

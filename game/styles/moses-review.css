@@ -1,0 +1,19 @@
+#moses{position:absolute;inset:0;margin:auto;width:min(100vw,177.7778dvh);height:min(56.25vw,100dvh);pointer-events:none;font-size:calc(var(--u)*1.21)}
+#moses :is(header,footer,aside){pointer-events:auto;position:absolute;background:#07111ff5;border:1px solid #d8c08a38}
+#moses header,#moses footer>div:not([hidden]),#moses nav,#moses label{display:flex;align-items:center;gap:1em}
+#moses header{inset:0 0 auto;padding:.9em 2em;justify-content:space-between}
+#moses h1{font:1.7em Display;color:var(--pale)}
+#moses small{font: .54em Jost;color:#afc4ce;margin-left:1em;letter-spacing:.12em;text-transform:uppercase}
+#moses button,#moses select{padding:.45em .95em;background:#112638;border:1px solid #adcfd341;border-radius:.25em}
+#moses button:hover,#moses .active{background:#ebcb8e;color:#101a24}
+#moses aside{right:2em;top:5em;z-index:2;padding:1em;box-shadow:0 8px 36px #0008}
+#moses aside label{margin:.7em;justify-content:space-between}
+#moses footer{bottom:0;width:100%;padding:.6em 2em}
+#moses footer>div{justify-content:center}
+#moses #sequence,#moses #hints{margin-bottom:.5em}
+#moses input{accent-color:#f6ca7b}
+#moses #scrub{width:48%}
+#moses output{width:6em;font-variant-numeric:tabular-nums}
+#moses:has(#sequence[hidden]) header{padding:.2em 1em;font-size:.8em}
+#moses:has(#sequence[hidden]) footer{font-size:.8em;padding:.3em;background:#07111fde}
+.lab-match #field{width:min(84vw,149dvh);height:min(47.25vw,83.8dvh);transform:translateY(-1.35%)}

@@ -29,6 +29,7 @@ function place(g,f,x,first=false){
  else if(!g.plats.some(p=>onSpan(p,x)))x=clamp(x,edge+24,endX-24);
  Object.assign(f,{x,y:first?floorY:208,vx:0,vy:0,face:x<720?1:-1,stun:0,ifr:first?0:112,blink:0,cool:0,shield:100,guard:0,drop:0,wall:0,ledge:0,recover:false,jumps:0,walk:false,attack:null,grabbed:null,hold:0,boost:0,parry:0,reflect:0,dodge:0,ultTime:0,burn:0,barrier:0,last:null,lastHit:0,ground:first?0:-1,airDodge:false,flying:0,prev:{},counter:0,charge:0,specialName:'',badge:0,water:0})
  if(first){f.ground=Math.max(0,surface);f.y=surfaceY(g.plats[f.ground],x)}
+ if(g.lab)g.lab.reset(f);
  f.ledgeKey=null;clearItems(f);f.finishHit=null;
 }
 function makeMatch(mode,stage,ids,levels,rules,boss=-1,wave=1,itemSeed=rules.items?Math.floor(Math.random()*4294967296):0){
@@ -240,6 +241,7 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,optio
  const armorFrames=b.r.traits.armorDamageThreshold&&(b.hold||b.dashMove&&b.dashMove.age<b.dashMove.armor);
  const armored=armorFrames&&!grab&&!ultimate&&power<b.r.traits.armorDamageThreshold;
  if(b.boss<0&&!armored){
+ g.lab?.reaction(g,b,power,dir,up);
  if(b.cast)b.cast=null;
  if(b.dashMove){b.dashMove=null;b.dash=0}
  if(b.landingMove)b.landingMove=null;
@@ -251,6 +253,7 @@ function harm(g,f,b,power,dir,up=.58,force=1,kind='normal',projectile=null,optio
  fx(g,b.x,b.y-b.size*.49,'impact',c,clamp(power*5,46,150),13,dir);
  g.shake=Math.max(g.shake,Math.min(14,power*.54));g.stop=Math.max(g.stop,power>15?6:3);
  sound(power>=14?'heavy':'hit');
+ g.lab?.sound('impact',power);
  b.finishHit=hostile&&damage>0&&(ultimate||strength>23||healthKO(g,b))
   ?{x:b.x,y:b.y-b.size*.49,dir:dir||1,col:c,at:g.t,victim:b.boss<0?b.id:null,
    size:b.size,face:b.face,skin:b.skin}:null;
@@ -277,7 +280,8 @@ function attack(g,f,type,x,y,amount=0){
  let power=heavy?14+amount*.14:grab?11:6+step*2;
  f.attack={age:0,type,start,span:heavy?9:6,reach,d,y,air,power,hit:new Set(),force:heavy?1.17+amount*.003:grab?1.16:step===2?1.08:.84};
  f.cool=heavy?34:grab?29:step===2?23:15;f.vx+=d*(heavy?3:2);
- sound(heavy?'strike':f.r.meleeSound)
+ if(g.lab)g.lab.strike(g,f,x,amount);
+ else sound(heavy?'strike':f.r.meleeSound)
 }
 function melee(g,f){
  const m=f.attack;if(!m)return;
@@ -285,7 +289,8 @@ function melee(g,f){
  if(m.age>start+span){f.attack=null;return}
  if(m.age<start)return;
  const x1=f.x+d*reach*(y===-1?.15:.52),y1=f.y-f.size*.49+(y===-1?-67:y===1?air?63:30:0);
- if(m.age===start)fx(g,x1,y1,'slash',itemDefs[m.item]?.color??f.r.col,reach,11,d,y);
+ if(m.age===start&&g.lab&&type!=='grab')g.lab.sound('swing',power);
+ else if(m.age===start)fx(g,x1,y1,'slash',itemDefs[m.item]?.color??f.r.col,reach,11,d,y);
  for(const b of enemies(g,f)){
  if(m.hit.has(b)||Math.abs(b.x-x1)>reach*.58+b.size*.21||Math.abs(b.y-b.size*.5-y1)>(y?55:37)+b.size*.38)continue;
  m.hit.add(b);
@@ -329,7 +334,8 @@ function special(g,f,x,y){
   const dash=({speed,duration, ...config})=>{
    f.vx=d*speed;f.dash=duration;f.dashMove={...config,age:0,d};
   };
-  sound(m===2?'jump':'shot');
+  if(g.lab&&move.name==='Serpent Staff')g.lab.sound('hiss');
+  else sound(m===2?'jump':'shot');
   if(m===2){
    const r=f.r.recovery;
    f.recover=true;f.ground=-1;f.vy=(-r.baseLift-f.r.stats[4]*r.liftPerRating)*Math.sqrt(g.rules.gravity);
@@ -848,10 +854,14 @@ function step(g,input){
  if(!f.guard)f.shield=Math.min(100,f.shield+.36);
  charge(g,f,g.train&&g.freeMeter&&!f.i&&!f.cool?100:.01);
  let c=Array.isArray(input)?(input[f.i]??(f.boss>=0?bossAI(g,f):cpu(g,f))):f.i===0?input:f.boss>=0?bossAI(g,f):cpu(g,f);
+ const grounded=f.ground>=0;
+ if(g.lab)c=g.lab.input(g,f,c);
  act(g,f,c);if(g.cin)return;
  melee(g,f);physics(g,f);
+ if(g.lab&&!grounded&&f.ground>=0)f.touchdown=g.t;
  if(f.stun&&g.t%3===0)fx(g,f.x,f.y-55,'smoke',colors[f.i],40,21);
  }
  resolveKnockouts(g);shots(g);resolveKnockouts(g);if(!g.impact)check(g)
+ if(g.lab?.updatePose)for(const f of g.p)g.lab.updatePose(g,f);
 }
 
