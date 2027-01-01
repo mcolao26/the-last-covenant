@@ -1,0 +1,5 @@
+Unity/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+Unity/**/*.glb filter=lfs diff=lfs merge=lfs -text
+Unity/**/*.blend filter=lfs diff=lfs merge=lfs -text
+Unity/**/*.png filter=lfs diff=lfs merge=lfs -text
+Unity/**/*.jpg filter=lfs diff=lfs merge=lfs -text

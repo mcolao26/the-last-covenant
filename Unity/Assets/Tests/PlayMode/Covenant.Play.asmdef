@@ -1,0 +1,1 @@
+{"name":"Covenant.Play","references":["Covenant.Simulation","Covenant.Benchmark","Unity.InputSystem","Unity.InputSystem.TestFramework"],"optionalUnityReferences":["TestAssemblies"]}

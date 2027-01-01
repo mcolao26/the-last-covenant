@@ -1,0 +1,132 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c36360c34e35c2c4ab82f9f25556d5fa, type: 3}
+  m_Name: Moses
+  m_EditorClassIdentifier: Covenant.Benchmark::Covenant.FighterDefinition
+  kit:
+    id: 1
+    power: 7
+    speed: 4
+    weight: 6
+    range: 10
+    recovery: 6
+    size: 121
+    groundedMultiplier: 0.86
+    baseLift: 17.3
+    liftPerRating: 0.81
+    horizontalSpeed: 8
+    burstRadius: 89
+    burstDamage: 8
+    light:
+      name: Staff
+      cooldown: 15
+      startup: 3
+      span: 6
+      pose: 0
+      lifetime: 0
+      reach: 76
+      power: 6
+      force: 0.84
+      speed: 0
+    heavy:
+      name: Heavy strike
+      cooldown: 34
+      startup: 9
+      span: 9
+      pose: 0
+      lifetime: 0
+      reach: 97
+      power: 14
+      force: 1.17
+      speed: 0
+    grab:
+      name: Throw
+      cooldown: 29
+      startup: 5
+      span: 6
+      pose: 0
+      lifetime: 0
+      reach: 75
+      power: 11
+      force: 1.16
+      speed: 0
+    serpent:
+      name: Serpent Staff
+      cooldown: 38
+      startup: 6
+      span: 0
+      pose: 24
+      lifetime: 30
+      reach: 48
+      power: 15
+      force: 1
+      speed: 12
+    swarm:
+      name: Plague of Locusts
+      cooldown: 50
+      startup: 0
+      span: 0
+      pose: 17
+      lifetime: 68
+      reach: 24
+      power: 3
+      force: 0.55
+      speed: 7
+    pillar:
+      name: Pillar of Fire
+      cooldown: 40
+      startup: 0
+      span: 0
+      pose: 17
+      lifetime: 30
+      reach: 54
+      power: 12
+      force: 1
+      speed: -6
+    tablets:
+      name: Stone Tablets
+      cooldown: 90
+      startup: 0
+      span: 0
+      pose: 17
+      lifetime: 240
+      reach: 53
+      power: 10
+      force: 1
+      speed: 0
+    tide:
+      name: Parting of the Red Sea
+      cooldown: 76
+      startup: 0
+      span: 0
+      pose: 70
+      lifetime: 64
+      reach: 188
+      power: 30
+      force: 1.37
+      speed: 13
+    cinematic: 90
+    duration: 74
+    burstDelay: 61
+    swarmCount: 7
+    swarmInterval: 4
+    finaleRadius: 220
+    finalePower: 24
+    finaleForce: 1.33
+    blockRadius: 55
+    wallWidth: 150
+  model: {fileID: 919132149155446097, guid: d2b93d17827b67c4ba43bf9976934695, type: 3}
+  albedo: {fileID: 2800000, guid: f185d3a309e7d5449ac06c08af20d037, type: 3}
+  stylized: 1
+  stylizedModel: {fileID: 919132149155446097, guid: 0f59a944ae5dd4540be48569f80fc539, type: 3}
+  costumePalette: {fileID: 2800000, guid: 9fe18f1e32285aa4ca7ac55d57908f56, type: 3}
+  inkShader: {fileID: 4800000, guid: 12ff8ccb34eb8694fb0ed39639e86da4, type: 3}
